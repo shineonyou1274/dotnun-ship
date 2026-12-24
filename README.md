@@ -119,6 +119,28 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 | `crew[].color` | 그림 색: 분홍, 초록, 파랑, 노랑, 연보라, 주황, 청록, 빨강 |
 | `crew[].room` | 방: `topLeft`, `topRight`, `bottomLeft`, `bottomRight`, `bridge` |
 
+## 외부 AI 비서 연결 (선택)
+
+터미널 칸 없이, 바깥에 있는 AI 비서가 "지금 무엇을 하는지"만 알려 오는 승무원 자리를 둘 수 있습니다. 설정 파일에 `"external": true`인 승무원(id `dalcong`)이 그 자리입니다.
+
+- 전용 입구는 화면 서버(4317)와 다른 포트(4318)에 따로 열리고, 이 PC 안(127.0.0.1)에서만 받습니다.
+- 그 입구에는 아래 세 주소만 있습니다. 터미널을 읽거나 글을 보내는 길은 없습니다.
+- 모든 요청에 `Authorization: Bearer <DALCONG_TOKEN>` 헤더가 필요합니다. 토큰이 없으면 입구를 열지 않습니다.
+
+| 주소 | 하는 일 |
+|---|---|
+| `GET /api/dalcong/health` | 연결 확인 |
+| `GET /api/dalcong/status` | 지금 상태·말풍선·바뀐 시각 |
+| `POST /api/dalcong/status` | `{"state": "working\|idle\|done", "message": "말풍선", "task": "작업 이름"}` 을 받아 화면에 반영 |
+
+켜는 순서:
+
+1. `npm run dalcong:token` — `.env`에 토큰을 만듭니다 (한 번만).
+2. 서버를 켭니다 (`npm start` 또는 `npm run start:phone`).
+3. 바깥에서 들어오게 하려면 `.\start-dalcong-tunnel.ps1` — 4318 포트만 Cloudflare 무료 터널에 연결하고, 나온 주소를 `tunnel-url.txt`에 적습니다. `cloudflared`가 필요합니다 (`winget install --id Cloudflare.cloudflared -e`).
+
+터널 주소는 켤 때마다 바뀝니다. `.env`와 `tunnel-url.txt`는 저장소에 올라가지 않습니다. 토큰이 새어 나갔다면 `.env`의 `DALCONG_TOKEN` 줄을 지우고 1번부터 다시 하면 됩니다.
+
 ## herdr에 하는 일
 
 이 서버가 herdr에 쓰는 일은 세 가지뿐입니다.
@@ -145,6 +167,8 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 | `crew.js` | 승무원과 칸 짝짓기, 화물칸 상자 |
 | `room.js` | 단체방: 승무원들이 새로 한 말 모으기 |
 | `usage.js` | 사용량: 오늘 쓴 토큰 읽기, 한도 화면 풀어내기 |
+| `dalcong.js` | 외부 AI 비서 전용 입구 (4318 포트, 토큰 필요) |
+| `start-dalcong-tunnel.ps1` | 그 입구만 Cloudflare 터널에 연결 |
 | `crew.config.json` | 승무원 설정 |
 | `setup.js` | 처음 설정 |
 | `install.ps1` | 윈도우 설치 도우미 |

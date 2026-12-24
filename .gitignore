@@ -5,3 +5,8 @@ newchat-panes.json
 images/*.png
 !images/ship.png
 !images/preview.png
+# 비밀값(DALCONG_TOKEN)과 터널 주소는 저장소에 올리지 않는다
+.env
+.env.*
+!.env.example
+tunnel-url.txt

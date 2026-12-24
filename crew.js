@@ -36,7 +36,7 @@ function loadConfig() {
       ids.add(c.id);
       if (!SPRITES[c.color]) throw new Error(`${c.id}의 color는 ${Object.keys(SPRITES).join('·')} 중 하나여야 합니다.`);
       if (!ROOMS.includes(c.room)) throw new Error(`${c.id}의 room은 ${ROOMS.join('·')} 중 하나여야 합니다.`);
-      if (!c.newChat && !(Array.isArray(c.agents) && c.agents.length)) throw new Error(`${c.id}에 agents 또는 newChat이 필요합니다.`);
+      if (!c.newChat && !c.external && !(Array.isArray(c.agents) && c.agents.length)) throw new Error(`${c.id}에 agents, newChat, external 중 하나가 필요합니다.`);
     }
     if (parsed.newChatAgent != null && !/^[a-z][a-z0-9_-]{0,31}$/.test(parsed.newChatAgent)) throw new Error('newChatAgent는 claude, codex처럼 영문 소문자 이름이어야 합니다.');
     if (parsed.projects != null) {
@@ -73,8 +73,9 @@ function saveNewChatPanes() {
 
 const isNewChatPane = (z) => newChatPanes.has(z.id);
 
-// 이 칸이 이 승무원의 짝인가
+// 이 칸이 이 승무원의 짝인가 (external 승무원은 칸을 맡지 않는다)
 function matches(member, z) {
+  if (member.external) return false;
   if (member.newChat) return isNewChatPane(z);
   return !isNewChatPane(z) && member.agents.includes(z.agent);
 }
@@ -139,6 +140,18 @@ function update(state) {
 
   const crew = config.crew.map((c) => {
     const z = byCrew.get(c.id);
+    if (c.external) {
+      const x = externals.get(c.id);
+      return {
+        id: c.id, name: c.name, room: c.room, sprite: SPRITES[c.color], agentLabel: c.agentLabel || '외부 연결',
+        newChat: false, external: true, paneId: null, agent: null,
+        status: x ? x.state : null,
+        statusKo: x ? EXTERNAL_KO[x.state] : '소식 없음',
+        pose: x ? POSE[x.state] : 'base',
+        cwd: null,
+        message: x ? x.message : '', task: x ? x.task : '', updatedAt: x ? x.updatedAt : null,
+      };
+    }
     return {
       id: c.id,
       name: c.name,
@@ -169,6 +182,39 @@ function update(state) {
 function paneOf(crewId) {
   for (const [paneId, id] of assigned) if (id === crewId) return paneId;
   return null;
+}
+
+// 외부(webhook) 승무원: 터미널 칸 없이, 바깥에서 알려 준 상태만 보여 준다. 서버를 끄면 비워진다.
+const EXTERNAL_KO = { working: '일하는 중', idle: '쉬는 중', done: '끝남' };
+const externals = new Map(); // 승무원 id → { state, message, task, updatedAt }
+const externalLog = new Map(); // 승무원 id → 최근 소식 목록
+function externalMember(crewId) {
+  loadConfig();
+  return config.crew.find((c) => c.id === crewId && c.external) || null;
+}
+function getExternal(crewId) {
+  if (!externalMember(crewId)) return null;
+  return externals.get(crewId) || { state: null, message: '', task: '', updatedAt: null };
+}
+function setExternal(crewId, { state, message, task }) {
+  const member = externalMember(crewId);
+  if (!member) return null;
+  const before = externals.get(crewId);
+  const now = { state, message, task, updatedAt: new Date().toISOString() };
+  externals.set(crewId, now);
+  const log = externalLog.get(crewId) || [];
+  log.push(now);
+  if (log.length > 50) log.shift();
+  externalLog.set(crewId, log);
+  // 일하다가 끝나면 화물칸에 상자를 하나 쌓는다.
+  if (before && before.state === 'working' && state !== 'working') {
+    boxes.push({ n: ++boxSeq, crewId: member.id, crewName: member.name, sprite: SPRITES[member.color], paneId: '외부', at: Date.now() });
+    if (boxes.length > MAX_BOXES) boxes.shift();
+  }
+  return now;
+}
+function externalHistory(crewId) {
+  return externalMember(crewId) ? externalLog.get(crewId) || [] : null;
 }
 
 // '새 대화' 버튼이 맡길 승무원 (설정에서 newChat이 true인 첫 승무원, 없으면 null)
@@ -227,4 +273,4 @@ function newChatAgent() {
   return config.newChatAgent || 'claude';
 }
 
-module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent, projectPath, rename };
+module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent, projectPath, rename, getExternal, setExternal, externalHistory };

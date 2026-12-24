@@ -6,6 +6,7 @@
 //   node server.js          실제 herdr 읽기
 //   node server.js --demo   herdr 없이 가짜 상태로 화면만 확인
 //   node server.js --tailscale   이 PC와, 테일스케일로 이어진 내 기기에서만 접속 허용
+//   달콩(외부 AI 비서) 전용 입구는 dalcong.js 가 다른 포트(4318)에 따로 연다. 이 서버의 주소들은 터널에 연결하지 않는다.
 //   환경 변수: PORT(기본 4317), HOST(기본 127.0.0.1, 쉼표로 여러 개), HERDR_SESSION(기본 default), POLL_MS(기본 700)
 
 const http = require('http');
@@ -17,6 +18,7 @@ const { readState, readPane, sendPrompt, sendKeys, openAgentPane } = DEMO ? requ
 const crew = require('./crew');
 const room = require('./room');
 const usage = require('./usage');
+const dalcong = require('./dalcong');
 
 const PORT = Number(process.env.PORT || 4317);
 const TAILSCALE = process.argv.includes('--tailscale');
@@ -118,6 +120,8 @@ function explain(e) {
 async function handleApi(req, res, url, query) {
   if (url === '/api/chat' && req.method === 'GET') {
     const paneId = crew.paneOf(query.get('crew'));
+    const news = paneId ? null : crew.externalHistory(query.get('crew'));
+    if (news) return json(res, 200, { paneId: null, text: '', external: true, log: news });
     if (!paneId) return json(res, 200, { paneId: null, text: '' });
     if (asking) return json(res, 503, { error: '한도를 확인하는 중입니다.' });
     try {
@@ -381,5 +385,6 @@ for (const host of HOSTS) {
     poll();
     setInterval(poll, POLL_MS);
     setInterval(collect, ROOM_MS);
+    dalcong.start(crew);
   });
 }

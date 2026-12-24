@@ -8,7 +8,8 @@
     "start": "node server.js",
     "start:phone": "node server.js --tailscale",
     "demo": "node server.js --demo",
-    "probe": "node herdr.js"
+    "probe": "node herdr.js",
+    "dalcong:token": "node dalcong.js --make-token"
   },
   "dependencies": {
     "ws": "^8.18.0"

@@ -4,6 +4,7 @@
     "name: 승무원 이름 / agentLabel: 이름 아래에 작게 보이는 에이전트 이름",
     "agents: 이 승무원이 맡는 herdr 에이전트 종류 (claude, codex, opencode, agy, gemini 등). 같은 종류 칸이 여럿이면 먼저 열린 칸 하나만 붙습니다.",
     "newChat: true 이면 '새 대화' 버튼으로 연 칸을 맡습니다 (agents 대신 씁니다). 여럿이면 첫 번째가 가장 나중에 연 칸을, 나머지가 그 전에 연 칸을 먼저 열린 순서로 맡습니다.",
+    "external: true 이면 터미널 칸 없이, 바깥에서 전용 주소(/api/dalcong/status)로 알려 준 상태와 말풍선만 보여 줍니다 (agents 대신 씁니다). 지금은 id가 dalcong인 승무원 하나만 됩니다.",
     "color: 승무원 그림 색. 분홍, 초록, 파랑, 노랑, 연보라, 주황, 청록, 빨강 중 하나",
     "room: 서 있는 방. 한 방에 여럿을 두면 나란히 섭니다. topLeft(위 왼쪽 분홍 방), topRight(위 오른쪽 초록 방), bottomLeft(아래 왼쪽 파랑 방), bottomRight(아래 오른쪽 노랑 방), bridge(함장실)",
     "newChatCwd: '새 대화'로 여는 칸의 작업 폴더. 비워 두면 사용자 홈 폴더. 예: C:\\Projects\\my_work",
@@ -21,6 +22,7 @@
     {"id": "duet", "name": "듀엣", "newChat": true, "agentLabel": "새 대화 · Claude Code", "color": "노랑", "room": "bottomRight"},
     {"id": "orange", "name": "달콩", "newChat": true, "agentLabel": "이전 새 대화", "color": "주황", "room": "topLeft"},
     {"id": "mint", "name": "지니", "newChat": true, "agentLabel": "이전 새 대화", "color": "청록", "room": "bottomLeft"},
-    {"id": "cherry", "name": "뮤즈", "newChat": true, "agentLabel": "이전 새 대화", "color": "빨강", "room": "bridge"}
+    {"id": "cherry", "name": "뮤즈", "newChat": true, "agentLabel": "이전 새 대화", "color": "빨강", "room": "bridge"},
+    {"id": "dalcong", "name": "달콩", "external": true, "agentLabel": "외부 AI 비서", "color": "노랑", "room": "topRight"}
   ]
 }
