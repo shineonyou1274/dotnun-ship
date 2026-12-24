@@ -160,10 +160,19 @@ async function handleApi(req, res, url, query) {
     if (!member) return json(res, 409, { error: "crew.config.json에 '새 대화'를 맡을 승무원(newChat)이 없습니다." });
     // 폴더: 화면에서 고른 것이 있으면 서버가 아는 목록(설정의 projects, 열려 있는 칸의 폴더)에 있을 때만 쓴다.
     let asked = '';
+    let askedKind = '';
     try {
-      asked = String(JSON.parse((await readBody(req)) || '{}').cwd || '');
+      const body = JSON.parse((await readBody(req)) || '{}');
+      asked = String(body.cwd || '');
+      askedKind = String(body.agent || '');
     } catch {
       return json(res, 400, { error: '요청을 읽지 못했습니다.' });
+    }
+    // AI 종류: 화면에서 고른 것이 있으면 서버가 아는 목록에 있을 때만 쓴다.
+    let kind = crew.newChatAgent();
+    if (askedKind) {
+      kind = crew.newChatKind(askedKind);
+      if (!kind) return json(res, 400, { error: '고를 수 있는 AI 목록에 없는 종류입니다.' });
     }
     let cwd = crew.newChatCwd();
     if (asked) {
@@ -174,9 +183,9 @@ async function handleApi(req, res, url, query) {
     opening = true;
     try {
       const name = `ship-${Date.now().toString(36)}`; // herdr 안에서 겹치지 않는 에이전트 이름
-      const opened = await openAgentPane(SESSION, { cwd, label: member.name, name, kind: crew.newChatAgent() });
+      const opened = await openAgentPane(SESSION, { cwd, label: member.name, name, kind });
       crew.reserve(opened.paneId, member.id);
-      console.log(new Date().toLocaleTimeString('ko-KR'), `새 대화 → ${member.id} (${opened.paneId}) ${cwd}${opened.ready ? '' : ' / ' + opened.problem}`);
+      console.log(new Date().toLocaleTimeString('ko-KR'), `새 대화 → ${member.id} (${opened.paneId}) ${kind} ${cwd}${opened.ready ? '' : ' / ' + opened.problem}`);
       return json(res, 200, { ok: true, crew: member.id, crewName: member.name, ...opened });
     } catch (e) {
       return json(res, 502, { error: explain(e) });

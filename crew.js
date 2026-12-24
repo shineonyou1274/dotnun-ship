@@ -39,6 +39,7 @@ function loadConfig() {
       if (!c.newChat && !c.external && !(Array.isArray(c.agents) && c.agents.length)) throw new Error(`${c.id}에 agents, newChat, external 중 하나가 필요합니다.`);
     }
     if (parsed.newChatAgent != null && !/^[a-z][a-z0-9_-]{0,31}$/.test(parsed.newChatAgent)) throw new Error('newChatAgent는 claude, codex처럼 영문 소문자 이름이어야 합니다.');
+    if (parsed.newChatAgents != null && !(Array.isArray(parsed.newChatAgents) && parsed.newChatAgents.every((k) => /^[a-z][a-z0-9_-]{0,31}$/.test(k)))) throw new Error('newChatAgents는 ["claude", "codex"]처럼 영문 소문자 이름 목록이어야 합니다.');
     if (parsed.projects != null) {
       if (!Array.isArray(parsed.projects)) throw new Error('projects는 목록이어야 합니다.');
       for (const p of parsed.projects)
@@ -157,7 +158,8 @@ function update(state) {
       name: c.name,
       room: c.room,
       sprite: SPRITES[c.color],
-      agentLabel: c.agentLabel || (c.agents || []).join('/') || '새 대화',
+      // '새 대화' 칸은 어떤 AI로 열었는지에 따라 이름표가 달라진다.
+      agentLabel: c.newChat && z && z.agent ? `${(c.agentLabel || '새 대화').split(' · ')[0]} · ${KIND_LABEL[z.agent] || z.agent}` : c.agentLabel || (c.agents || []).join('/') || '새 대화',
       newChat: !!c.newChat,
       paneId: z ? z.id : null,
       agent: z ? z.agent || 'claude' : null,
@@ -175,7 +177,7 @@ function update(state) {
     projects.push({ name: path.win32.basename(z.cwd) || z.cwd, path: z.cwd });
   }
 
-  return { crew, waiting, cargo: { total: boxSeq, boxes: boxes.slice(-24) }, configError, projects };
+  return { crew, waiting, cargo: { total: boxSeq, boxes: boxes.slice(-24) }, configError, projects, newChatAgents: newChatAgents() };
 }
 
 // 승무원에게 지금 연결된 칸 id (없으면 null)
@@ -273,4 +275,24 @@ function newChatAgent() {
   return config.newChatAgent || 'claude';
 }
 
-module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent, projectPath, rename, getExternal, setExternal, externalHistory };
+// '새 대화'를 열 때 고를 수 있는 AI 목록: 설정의 newChatAgents, 없으면 기본 AI + 승무원들이 맡는 종류.
+// 화면이 보낸 종류는 이 목록에 있을 때만 쓴다.
+const KIND_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', agy: 'Antigravity', opencode: 'opencode' };
+function newChatAgents() {
+  const kinds = Array.isArray(config.newChatAgents) && config.newChatAgents.length
+    ? config.newChatAgents
+    : [config.newChatAgent || 'claude', ...config.crew.flatMap((c) => c.agents || [])];
+  return [...new Set(kinds)].map((kind) => ({ kind, label: KIND_LABEL[kind] || kind }));
+}
+function newChatKind(asked) {
+  loadConfig();
+  return newChatAgents().some((a) => a.kind === asked) ? asked : null;
+}
+
+// external 승무원 id 목록 (전용 입구가 어느 자리를 받을지 정할 때 쓴다)
+function externalIds() {
+  loadConfig();
+  return config.crew.filter((c) => c.external).map((c) => c.id);
+}
+
+module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent, projectPath, rename, getExternal, setExternal, externalHistory, externalIds, newChatKind };

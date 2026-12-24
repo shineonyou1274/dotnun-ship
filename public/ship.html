@@ -96,7 +96,7 @@
   #new-chat:disabled { opacity: .5; cursor: not-allowed; }
   #new-chat:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
   #new-note { font-size: 13px; color: #6b5a48; }
-  #new-proj { max-width: 150px; padding: 6px 6px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524; font: inherit; }
+  #new-proj, #new-kind { max-width: 150px; padding: 6px 6px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524; font: inherit; }
   #usage-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
                font: inherit; font-weight: bold; cursor: pointer; white-space: nowrap; }
   #usage-btn[aria-pressed="true"] { background: #e3d6bc; border-color: #3a5fae; }
@@ -118,7 +118,7 @@
   #room-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
               font: inherit; font-weight: bold; cursor: pointer; white-space: nowrap; }
   #room-btn[aria-pressed="true"] { background: #e3d6bc; border-color: #3a5fae; }
-  #room-btn:focus-visible, #new-proj:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
+  #room-btn:focus-visible, #new-proj:focus-visible, #new-kind:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
   #list-toggle { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
                  font: inherit; cursor: pointer; white-space: nowrap; }
   #list-toggle:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
@@ -178,7 +178,7 @@
     #chat { width: auto; flex: 1; border-left: 0; border-top: 2px solid #c9a24a; }
     #new-row { padding: 6px 8px; gap: 5px; flex-wrap: wrap; }
     #new-chat, #room-btn, #usage-btn, #list-toggle { padding: 6px 9px; }
-    #new-proj { max-width: 96px; }
+    #new-proj, #new-kind { max-width: 96px; }
     #crew-list { max-height: 40%; }
     #chat-head { padding: 5px 10px; font-size: 13px; }
     #chat-log { padding: 8px; }
@@ -217,7 +217,7 @@
  </div>
 
   <aside id="chat" aria-label="승무원 채팅">
-    <div id="new-row"><button id="new-chat" type="button">＋ 새 대화</button><select id="new-proj" aria-label="새 대화를 열 프로젝트 폴더" hidden></select><button id="room-btn" type="button" aria-pressed="false">단체방</button><button id="usage-btn" type="button" aria-pressed="false">사용량</button><button id="list-toggle" type="button" aria-controls="crew-list" aria-expanded="true" aria-label="승무원 목록 접기/펴기">승무원 ▴</button><span id="new-note" role="status"></span></div>
+    <div id="new-row"><button id="new-chat" type="button">＋ 새 대화</button><select id="new-kind" aria-label="새 대화를 맡을 AI" hidden></select><select id="new-proj" aria-label="새 대화를 열 프로젝트 폴더" hidden></select><button id="room-btn" type="button" aria-pressed="false">단체방</button><button id="usage-btn" type="button" aria-pressed="false">사용량</button><button id="list-toggle" type="button" aria-controls="crew-list" aria-expanded="true" aria-label="승무원 목록 접기/펴기">승무원 ▴</button><span id="new-note" role="status"></span></div>
     <div id="crew-list"></div>
     <div id="chat-head">승무원을 골라 주세요</div>
     <div id="chat-log"><div class="note">목록이나 우주선 안의 승무원을 누르면<br>그 칸의 최근 대화가 여기에 보입니다.</div></div>
@@ -298,6 +298,7 @@ function render(s) {
 
   renderCrewList(s.crew || []);
   renderProjects(s.projects || []);
+  renderKinds(s.newChatAgents || []);
 
   // 함장실 알림
   const callers = (s.crew || []).filter((c) => c.pose === 'blocked').map((c) => c.name);
@@ -393,6 +394,21 @@ function renderCrewList(crew) {
 
 // '새 대화'에서 고를 폴더 목록
 let projKey = '';
+// '새 대화'를 맡을 AI 고르기. 고른 값은 이 기기에 기억한다.
+let kindKey = '';
+function renderKinds(kinds) {
+  const key = JSON.stringify(kinds);
+  if (key === kindKey) return;
+  kindKey = key;
+  const sel = $('new-kind');
+  let keep = sel.value;
+  if (!keep) try { keep = localStorage.getItem('newChatKind') || ''; } catch (e) {}
+  sel.replaceChildren();
+  for (const k of kinds) sel.append(new Option(k.label, k.kind));
+  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+  sel.hidden = kinds.length < 2;
+}
+$('new-kind').addEventListener('change', () => { try { localStorage.setItem('newChatKind', $('new-kind').value); } catch (e) {} });
 function renderProjects(projects) {
   const key = JSON.stringify(projects);
   if (key === projKey) return;
@@ -787,7 +803,7 @@ $('new-chat').addEventListener('click', async () => {
   $('new-note').textContent = '새 칸을 열고 AI를 켜는 중… (30초쯤 걸릴 수 있습니다)';
   try {
     const r = await fetch('/api/new-chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                             body: JSON.stringify({ cwd: $('new-proj').value }) });
+                                             body: JSON.stringify({ cwd: $('new-proj').value, agent: $('new-kind').value }) });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '열지 못했습니다.');
     $('new-note').textContent = data.ready ? `${data.crewName}에게 새 칸 ${data.paneId}을(를) 연결했습니다.` : `${data.crewName} (${data.paneId}): ${data.problem}`;

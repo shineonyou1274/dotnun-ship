@@ -12,7 +12,7 @@
 - '단체방'을 누르면 승무원들이 새로 한 말이 한곳에 시간순으로 모입니다. 서버를 켠 뒤에 나온 말만 모이고, 보기만 할 수 있습니다.
 - 승무원 목록의 ✎를 누르면 화면에서 바로 이름을 바꿀 수 있습니다.
 - '사용량'을 누르면 오늘 쓴 토큰(Claude Code, Codex, opencode의 기록 파일을 읽음)과 Claude Code의 한도(5시간·주간)를 볼 수 있습니다.
-- '새 대화' 버튼으로 새 칸을 열고 AI를 실행할 수 있습니다. 프로젝트 폴더를 골라서 열 수도 있습니다.
+- '새 대화' 버튼으로 새 칸을 열고 AI를 실행할 수 있습니다. 어떤 AI로 열지, 어느 프로젝트 폴더에서 열지 고를 수 있습니다.
 - 테일스케일을 쓰면 폰에서도 같은 화면을 볼 수 있습니다.
 
 승무원은 [herdr](https://herdr.dev)에서 돌고 있는 AI 에이전트(Claude Code, Codex, Gemini CLI 같은 AI 도구)입니다.
@@ -110,6 +110,7 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 | 항목 | 뜻 |
 |---|---|
 | `newChatAgent` | '새 대화' 버튼이 실행할 AI (`claude`, `codex`, `opencode`, `gemini`, `agy` 등) |
+| `newChatAgents` | '새 대화' 옆에서 고를 수 있는 AI 목록. 예: `["claude", "codex"]`. 적지 않으면 `newChatAgent`와 승무원들이 맡는 종류가 나옵니다 |
 | `newChatCwd` | '새 대화'에서 폴더를 고르지 않았을 때 쓰는 작업 폴더. 비워 두면 사용자 홈 폴더 |
 | `projects` | '새 대화'에서 고를 수 있는 프로젝트 폴더 목록. 예: `[{"name": "내 작업", "path": "C:\\Projects\\my_work"}]`. 지금 열려 있는 칸의 폴더는 적지 않아도 목록에 나옵니다 |
 | `crew[].name` | 승무원 이름 |
@@ -121,25 +122,27 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 
 ## 외부 AI 비서 연결 (선택)
 
-터미널 칸 없이, 바깥에 있는 AI 비서가 "지금 무엇을 하는지"만 알려 오는 승무원 자리를 둘 수 있습니다. 설정 파일에 `"external": true`인 승무원(id `dalcong`)이 그 자리입니다.
+터미널 칸 없이, 바깥에 있는 AI 비서가 "지금 무엇을 하는지"만 알려 오는 승무원 자리를 둘 수 있습니다. 설정 파일에 `"external": true`인 승무원이 그 자리이고, 여러 명을 둘 수 있습니다. 자리마다 토큰이 따로 있어서 자기 자리만 바꿀 수 있습니다.
 
 - 전용 입구는 화면 서버(4317)와 다른 포트(4318)에 따로 열리고, 이 PC 안(127.0.0.1)에서만 받습니다.
-- 그 입구에는 아래 세 주소만 있습니다. 터미널을 읽거나 글을 보내는 길은 없습니다.
-- 모든 요청에 `Authorization: Bearer <DALCONG_TOKEN>` 헤더가 필요합니다. 토큰이 없으면 입구를 열지 않습니다.
+- 그 입구에는 자리마다 아래 세 주소만 있습니다. 터미널을 읽거나 글을 보내는 길은 없습니다.
+- 모든 요청에 `Authorization: Bearer <그 자리의 토큰>` 헤더가 필요합니다. 토큰이 하나도 없으면 입구를 열지 않습니다.
 
 | 주소 | 하는 일 |
 |---|---|
-| `GET /api/dalcong/health` | 연결 확인 |
-| `GET /api/dalcong/status` | 지금 상태·말풍선·바뀐 시각 |
-| `POST /api/dalcong/status` | `{"state": "working\|idle\|done", "message": "말풍선", "task": "작업 이름"}` 을 받아 화면에 반영 |
+| `GET /api/crew/<id>/health` | 연결 확인 |
+| `GET /api/crew/<id>/status` | 지금 상태·말풍선·바뀐 시각 |
+| `POST /api/crew/<id>/status` | `{"state": "working\|idle\|done", "message": "말풍선", "task": "작업 이름"}` 을 받아 화면에 반영 |
+
+id가 `dalcong`인 자리는 `/api/dalcong/health`, `/api/dalcong/status`로도 됩니다.
 
 켜는 순서:
 
-1. `npm run dalcong:token` — `.env`에 토큰을 만듭니다 (한 번만).
+1. `npm run dalcong:token` — `.env`에 `dalcong` 자리의 토큰을 만듭니다 (한 번만). 다른 자리는 설정 파일에 승무원을 적은 뒤 `node dalcong.js --make-token <id>`.
 2. 서버를 켭니다 (`npm start` 또는 `npm run start:phone`).
 3. 바깥에서 들어오게 하려면 `.\start-dalcong-tunnel.ps1` — 4318 포트만 Cloudflare 무료 터널에 연결하고, 나온 주소를 `tunnel-url.txt`에 적습니다. `cloudflared`가 필요합니다 (`winget install --id Cloudflare.cloudflared -e`).
 
-터널 주소는 켤 때마다 바뀝니다. `.env`와 `tunnel-url.txt`는 저장소에 올라가지 않습니다. 토큰이 새어 나갔다면 `.env`의 `DALCONG_TOKEN` 줄을 지우고 1번부터 다시 하면 됩니다.
+터널 주소는 켤 때마다 바뀝니다. `.env`와 `tunnel-url.txt`는 저장소에 올라가지 않습니다. 토큰이 새어 나갔다면 `.env`에서 그 줄을 지우고 1번부터 다시 하면 됩니다.
 
 ## herdr에 하는 일
 
