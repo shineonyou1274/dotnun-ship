@@ -115,3 +115,8 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 | `public/text.html` | 글자 확인 화면 |
 | `images/` | 우주선 그림(`ship.png`)과 잘라 둔 승무원 그림(`cut/`). 그림은 이 저장소 주인이 직접 만들었습니다 |
 | `tools/cut_sprites.py` | 원본 그림에서 승무원을 한 명씩 잘라 내는 도구. 원본 그림은 저장소에 없어서, 자기 그림으로 바꿀 때만 씁니다 |
+
+## 사용 조건
+
+- **코드**: MIT 라이선스입니다. 자유롭게 쓰고 고치고 나눠도 됩니다. ([LICENSE](LICENSE))
+- **그림**: `images/` 폴더의 그림은 MIT가 아닙니다. 이 프로젝트 안에서만 쓸 수 있고, 따로 떼어 쓰려면 허락이 필요합니다. ([images/LICENSE.md](images/LICENSE.md))
