@@ -19,8 +19,8 @@
     {"id": "subclaude", "name": "서브 클로드", "agents": ["opencode"], "agentLabel": "opencode", "color": "파랑", "room": "bottomLeft"},
     {"id": "jemini", "name": "잼민이", "agents": ["agy", "gemini"], "agentLabel": "Gemini", "color": "연보라", "room": "bridge"},
     {"id": "duet", "name": "듀엣", "newChat": true, "agentLabel": "새 대화 · Claude Code", "color": "노랑", "room": "bottomRight"},
-    {"id": "orange", "name": "오렌지", "newChat": true, "agentLabel": "이전 새 대화", "color": "주황", "room": "topLeft"},
-    {"id": "mint", "name": "민트", "newChat": true, "agentLabel": "이전 새 대화", "color": "청록", "room": "bottomLeft"},
-    {"id": "cherry", "name": "체리", "newChat": true, "agentLabel": "이전 새 대화", "color": "빨강", "room": "bridge"}
+    {"id": "orange", "name": "달콩", "newChat": true, "agentLabel": "이전 새 대화", "color": "주황", "room": "topLeft"},
+    {"id": "mint", "name": "지니", "newChat": true, "agentLabel": "이전 새 대화", "color": "청록", "room": "bottomLeft"},
+    {"id": "cherry", "name": "뮤즈", "newChat": true, "agentLabel": "이전 새 대화", "color": "빨강", "room": "bridge"}
   ]
 }
