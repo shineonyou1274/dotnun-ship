@@ -109,7 +109,7 @@ function readBody(req) {
 
 function explain(e) {
   if (e.code === 'agent_blocked')
-    return '승무원이 승인·질문 화면에서 기다리고 있어 글을 보낼 수 없습니다. herdr에서 직접 답해 주세요.';
+    return '승무원이 승인·질문 화면에서 기다리고 있어 글을 보낼 수 없습니다. 터미널에서 직접 답해 주세요.';
   if (e.code === 'agent_not_found' || e.code === 'pane_not_found') return '그 칸에 에이전트가 없습니다.';
   return e.message;
 }
@@ -340,7 +340,7 @@ function diff(prev, next) {
   }
   for (const id of before.keys()) changes.push({ kind: 'closed', id });
   if (prev && prev.herdr.running !== next.herdr.running)
-    changes.push({ kind: 'herdr', to: next.herdr.running ? 'herdr 켜짐' : 'herdr 꺼짐' });
+    changes.push({ kind: 'herdr', to: next.herdr.running ? '터미널 켜짐' : '터미널 꺼짐' });
   return changes;
 }
 

@@ -38,7 +38,7 @@ async function findSession(name) {
   const out = await runCli(['session', 'list', '--json']);
   const sessions = JSON.parse(out).sessions || [];
   const s = sessions.find((x) => x.name === name);
-  if (!s) throw new Error(`herdr 세션 '${name}'을(를) 찾을 수 없습니다.`);
+  if (!s) throw new Error(`터미널 세션 '${name}'을(를) 찾을 수 없습니다.`);
   return s; // { name, running, socket_path, session_dir, default }
 }
 
@@ -60,7 +60,7 @@ function request(socketPath, method, params = {}, timeoutMs = 3000) {
       conn.destroy();
       fn(v);
     };
-    const timer = setTimeout(() => finish(reject, new Error('herdr 소켓 응답 시간 초과')), timeoutMs);
+    const timer = setTimeout(() => finish(reject, new Error('터미널 응답 시간 초과')), timeoutMs);
     conn.on('connect', () => conn.write(JSON.stringify({ id: 'dotnun', method, params }) + '\n'));
     conn.on('data', (d) => {
       buf += d;
@@ -75,7 +75,7 @@ function request(socketPath, method, params = {}, timeoutMs = 3000) {
       }
     });
     conn.on('error', (e) => finish(reject, e));
-    conn.on('close', () => finish(reject, new Error('herdr 소켓이 응답 없이 닫혔습니다.')));
+    conn.on('close', () => finish(reject, new Error('터미널이 응답 없이 닫혔습니다.')));
   });
 }
 
@@ -128,7 +128,7 @@ async function readState(sessionName) {
     return { herdr: { ...base, error: e.message }, zones: [], counts: null };
   }
   if (!session.running) {
-    return { herdr: { ...base, error: 'herdr 서버가 꺼져 있습니다.' }, zones: [], counts: null };
+    return { herdr: { ...base, error: '터미널 서버가 꺼져 있습니다.' }, zones: [], counts: null };
   }
   try {
     const result = await request(session.socket_path, 'session.snapshot');
@@ -141,7 +141,7 @@ async function readState(sessionName) {
 
 async function runningSocket(sessionName) {
   const session = await findSession(sessionName);
-  if (!session.running) throw new Error('herdr 서버가 꺼져 있습니다.');
+  if (!session.running) throw new Error('터미널 서버가 꺼져 있습니다.');
   return session.socket_path;
 }
 
@@ -183,7 +183,7 @@ async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' })
   } catch (e) {
     // 칸은 이미 열렸다. 닫지 않고 그대로 두며, 무슨 일이 있었는지만 알린다.
     return { paneId, ready: false, problem: e.code === 'agent_not_ready'
-      ? `${kind}가 시작 화면(폴더 신뢰 확인 등)에서 기다리고 있습니다. herdr에서 그 칸을 열어 답해 주세요.`
+      ? `${kind}가 시작 화면(폴더 신뢰 확인 등)에서 기다리고 있습니다. 터미널에서 그 칸을 열어 답해 주세요.`
       : `칸은 열었지만 ${kind}를 시작하지 못했습니다: ${e.message}` };
   }
 }

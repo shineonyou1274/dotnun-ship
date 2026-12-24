@@ -204,7 +204,7 @@
 
   <footer>
     <span>연결 서버: <b id="conn" class="bad">연결 중…</b></span>
-    <span>herdr: <b id="herdr">-</b></span>
+    <span>터미널: <b id="herdr">-</b></span>
     <span>일하는 중 <b id="c-working">0</b> · 막힘 <b id="c-blocked">0</b> · 쉬는 중 <b id="c-resting">0</b></span>
     <span id="waiting" hidden></span>
     <a href="/text">글자 확인 화면</a>
@@ -315,7 +315,7 @@ function render(s) {
   $('herdr').className = s.herdr.running ? 'ok' : 'bad';
   const problem = s.configError || s.herdr.error;
   $('off').hidden = !problem;
-  $('off').textContent = problem ? (s.configError || `herdr 상태를 읽지 못했습니다: ${s.herdr.error}`) : '';
+  $('off').textContent = problem ? (s.configError || `터미널 상태를 읽지 못했습니다: ${s.herdr.error}`) : '';
   const c = s.counts || { working: 0, blocked: 0, resting: 0 };
   for (const k of ['working', 'blocked', 'resting']) $('c-' + k).textContent = c[k];
   const waiting = s.waiting || [];
@@ -522,7 +522,7 @@ async function loadUsage() {
     row.append(left, mk('b', '', t.tokens == null ? '-' : t.tokens.toLocaleString('ko-KR')));
     tok.append(row);
   }
-  tok.append(mk('small', '', '이 PC에 남은 기록을 읽은 값입니다. herdr 밖에서 쓴 것도 합쳐집니다. Gemini·Antigravity는 읽을 수 없습니다.'));
+  tok.append(mk('small', '', '이 PC에 남은 기록을 읽은 값입니다. 터미널 밖에서 쓴 것도 합쳐집니다. Gemini·Antigravity는 읽을 수 없습니다.'));
   const lim = mk('div', 'card');
   lim.append(mk('h3', '', '한도'));
   if (!data.limits.length) lim.append(mk('small', '', '한도를 물어볼 수 있는 승무원(Claude Code)이 연결되어 있지 않습니다.'));
@@ -670,7 +670,7 @@ async function loadChat() {
   const log = $('chat-log');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   log.replaceChildren();
-  if (!data.paneId) log.append(note('연결된 herdr 칸이 없습니다. herdr에서 이 승무원이 맡는 에이전트 칸이 열리면 연결됩니다.'));
+  if (!data.paneId) log.append(note('연결된 터미널 칸이 없습니다. 터미널에서 이 승무원이 맡는 에이전트 칸이 열리면 연결됩니다.'));
   else if (!data.text.trim()) log.append(note('아직 출력이 없습니다.'));
   for (const b of data.paneId ? toBubbles(data.text) : []) addBubble(b.who, b.text);
   for (const t of pending) addBubble('captain pending', t);
