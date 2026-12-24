@@ -86,7 +86,16 @@
   #new-chat:disabled { opacity: .5; cursor: not-allowed; }
   #new-chat:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
   #new-note { font-size: 13px; color: #6b5a48; }
-  #crew-list { display: flex; flex-direction: column; border-bottom: 1px solid #dccfb8; }
+  #new-proj { max-width: 150px; padding: 6px 6px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524; font: inherit; }
+  #room-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
+              font: inherit; font-weight: bold; cursor: pointer; white-space: nowrap; }
+  #room-btn[aria-pressed="true"] { background: #e3d6bc; border-color: #3a5fae; }
+  #room-btn:focus-visible, #new-proj:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
+  #list-toggle { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
+                 font: inherit; cursor: pointer; white-space: nowrap; }
+  #list-toggle:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
+  #crew-list { display: flex; flex-direction: column; border-bottom: 1px solid #dccfb8; flex: none; overflow-y: auto; }
+  #crew-list[hidden] { display: none; }
   #crew-list button { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 0; border-bottom: 1px solid #ebe1cf;
           background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   #crew-list button:hover { background: #efe6d4; }
@@ -100,13 +109,27 @@
   .dot.working { background: #d5efdd; color: #1f6a3d; } .dot.blocked { background: #f8d2d2; color: #a51c1c; }
   .dot.resting { background: #d9e3f8; color: #2f4f96; }
   #chat-head { padding: 8px 12px; font-weight: bold; border-bottom: 1px solid #dccfb8; }
-  #chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-  .bubble { max-width: 92%; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap; word-break: break-word;
-            font: 13px/1.5 "D2Coding", Consolas, "Malgun Gothic", monospace; }
-  .bubble.crewmsg { align-self: flex-start; background: #fff; border: 1px solid #e2d6c0; border-top-left-radius: 3px; }
-  .bubble.captain { align-self: flex-end; background: #3a5fae; color: #fff; border-top-right-radius: 3px; }
+  /* 대화: 메신저처럼 승무원은 왼쪽(얼굴·이름·흰 말풍선), 함장은 오른쪽(노란 말풍선) */
+  #chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+              background: #cfdbe6; }
+  .msgrow { display: flex; gap: 8px; align-items: flex-start; max-width: 94%; }
+  .msgrow .av { width: 38px; height: 38px; flex: none; border-radius: 14px; background: #fff; border: 1px solid #b9c6d2;
+                object-fit: cover; object-position: top; }
+  .msgrow .col { min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+  .msgrow .nm { font-size: 12px; color: #40505f; }
+  .msgrow.jump { cursor: pointer; }
+  .tm { font-size: 11px; color: #5a6a79; align-self: flex-end; white-space: nowrap; }
+  .line { display: flex; gap: 5px; align-items: flex-end; max-width: 100%; }
+  .line .bubble { min-width: 0; }
+  .mine { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .mine .bubble.captain { max-width: 100%; }
+  .mine .to { font-size: 12px; color: #40505f; }
+  .bubble { max-width: 100%; padding: 8px 11px; border-radius: 14px; white-space: pre-wrap; word-break: break-word;
+            font-size: 14px; line-height: 1.5; }
+  .bubble.crewmsg { background: #fff; color: #2b2520; border-top-left-radius: 4px; }
+  .bubble.captain { align-self: flex-end; max-width: 82%; background: #ffe45c; color: #2b2520; border-top-right-radius: 4px; }
   .bubble.pending { opacity: .7; }
-  .note { align-self: center; color: #7a6a5a; font-size: 13px; text-align: center; padding: 16px 8px; }
+  .note { white-space: pre-line; align-self: center; color: #40505f; font-size: 13px; text-align: center; padding: 16px 8px; }
   #chat-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid #dccfb8; }
   #msg { flex: 1; min-width: 0; resize: none; height: 58px; padding: 7px 9px; border-radius: 8px; border: 1px solid #c9b99b;
          font: inherit; background: #fff; color: inherit; }
@@ -114,10 +137,21 @@
   #send:disabled, #msg:disabled { opacity: .5; cursor: not-allowed; }
   #chat-error { padding: 0 10px 8px; color: #a51c1c; font-size: 13px; }
 
+  /* 폰: 한 화면에 우주선(위)과 대화(아래)가 다 들어오게 하고, 페이지 전체는 스크롤하지 않는다 */
   @media (max-width: 900px) {
-    #layout { flex-direction: column; height: auto; }
-    #chat { width: auto; border-left: 0; border-top: 2px solid #c9a24a; height: 70vh; }
-    #ship { width: 100%; }
+    #layout { flex-direction: column; height: 100vh; height: 100dvh; }
+    #stage { flex: none; }
+    #ship { width: min(100%, calc(36dvh * 1448 / 1086)); }
+    footer { min-height: 0; padding: 3px 8px; font-size: 11px; gap: 2px 10px; }
+    footer a { display: none; }
+    #chat { width: auto; flex: 1; border-left: 0; border-top: 2px solid #c9a24a; }
+    #new-row { padding: 6px 8px; gap: 5px; flex-wrap: wrap; }
+    #new-chat, #room-btn, #list-toggle { padding: 6px 9px; }
+    #new-proj { max-width: 96px; }
+    #crew-list { max-height: 40%; }
+    #chat-head { padding: 5px 10px; font-size: 13px; }
+    #chat-log { padding: 8px; }
+    #msg { height: 44px; font-size: 16px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -152,7 +186,7 @@
  </div>
 
   <aside id="chat" aria-label="승무원 채팅">
-    <div id="new-row"><button id="new-chat" type="button">＋ 새 대화</button><span id="new-note" role="status"></span></div>
+    <div id="new-row"><button id="new-chat" type="button">＋ 새 대화</button><select id="new-proj" aria-label="새 대화를 열 프로젝트 폴더" hidden></select><button id="room-btn" type="button" aria-pressed="false">단체방</button><button id="list-toggle" type="button" aria-controls="crew-list" aria-expanded="true" aria-label="승무원 목록 접기/펴기">승무원 ▴</button><span id="new-note" role="status"></span></div>
     <div id="crew-list"></div>
     <div id="chat-head">승무원을 골라 주세요</div>
     <div id="chat-log"><div class="note">목록이나 우주선 안의 승무원을 누르면<br>그 칸의 최근 대화가 여기에 보입니다.</div></div>
@@ -220,6 +254,7 @@ function render(s) {
   for (const [id, el] of crewEls) if (!live.has(id)) { el.wrap.remove(); el.tag.remove(); crewEls.delete(id); }
 
   renderCrewList(s.crew || []);
+  renderProjects(s.projects || []);
 
   // 함장실 알림
   const callers = (s.crew || []).filter((c) => c.pose === 'blocked').map((c) => c.name);
@@ -288,7 +323,106 @@ function renderCrewList(crew) {
   updateChatHead();
 }
 
+// '새 대화'에서 고를 폴더 목록
+let projKey = '';
+function renderProjects(projects) {
+  const key = JSON.stringify(projects);
+  if (key === projKey) return;
+  projKey = key;
+  const sel = $('new-proj');
+  const keep = sel.value;
+  sel.replaceChildren(new Option('기본 폴더', ''));
+  for (const p of projects) { const o = new Option(p.name, p.path); o.title = p.path; sel.append(o); }
+  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+  sel.hidden = projects.length === 0;
+}
+
+// ---------- 단체방: 승무원들이 각자 한 말을 시간순으로 모아 본다 (보기 전용) ----------
+const ROOM = '@room';
+let roomAfter = 0;
+const hhmm = (at) => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+function roomRow(m) {
+  const tm = document.createElement('span');
+  tm.className = 'tm';
+  tm.textContent = hhmm(m.at);
+  const bubble = document.createElement('div');
+  if (m.who === 'captain') {
+    const wrap = document.createElement('div');
+    wrap.className = 'mine';
+    const to = document.createElement('span');
+    to.className = 'to';
+    to.textContent = `→ ${m.crewName}`;
+    bubble.className = 'bubble captain';
+    bubble.textContent = m.text;
+    const line = document.createElement('div');
+    line.className = 'line';
+    line.append(tm, bubble);
+    wrap.append(to, line);
+    return wrap;
+  }
+  const row = document.createElement('div');
+  row.className = 'msgrow jump';
+  row.title = `${m.crewName}의 대화 보기`;
+  row.addEventListener('click', () => selectCrew(m.crew));
+  const av = document.createElement('img');
+  av.className = 'av';
+  av.alt = '';
+  av.src = `/images/cut/${m.sprite}_base.png`;
+  const col = document.createElement('div');
+  col.className = 'col';
+  const nm = document.createElement('span');
+  nm.className = 'nm';
+  nm.textContent = m.crewName;
+  bubble.className = 'bubble crewmsg';
+  bubble.textContent = m.text;
+  const line = document.createElement('div');
+  line.className = 'line';
+  line.append(bubble, tm);
+  col.append(nm, line);
+  row.append(av, col);
+  return row;
+}
+async function loadRoom() {
+  let data;
+  try {
+    const r = await fetch('/api/room?after=' + roomAfter);
+    data = await r.json();
+    if (!r.ok) throw new Error(data.error || '읽지 못했습니다.');
+  } catch (e) {
+    return;
+  }
+  if (selected !== ROOM) return;
+  const log = $('chat-log');
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  if (roomAfter === 0) {
+    log.replaceChildren();
+    if (!data.messages.length) log.append(note('아직 새로 나온 말이 없습니다.\n서버를 켠 뒤에 승무원이 새로 한 말부터 여기에 모입니다.'));
+  } else if (data.messages.length) {
+    log.querySelectorAll('.note').forEach((n) => n.remove());
+  }
+  for (const m of data.messages) { log.append(roomRow(m)); roomAfter = m.n; }
+  if (atBottom || log.dataset.crew !== ROOM) log.scrollTop = log.scrollHeight;
+  log.dataset.crew = ROOM;
+}
+function selectRoom() {
+  if (narrow()) setList(false, false);
+  selected = ROOM;
+  roomAfter = 0;
+  lastText = null;
+  pending = [];
+  showError('');
+  document.querySelectorAll('.room').forEach((r) => r.classList.remove('selected'));
+  renderCrewList(crewNow);
+  $('chat-head').textContent = '단체방 · 승무원들이 새로 한 말 (보기 전용)';
+  $('msg').disabled = true;
+  $('send').disabled = true;
+  $('msg').placeholder = '말을 걸려면 승무원을 골라 주세요';
+  $('chat-log').replaceChildren(note('불러오는 중…'));
+  loadRoom();
+}
+
 function updateChatHead() {
+  $('room-btn').setAttribute('aria-pressed', String(selected === ROOM));
   const c = crewNow.find((x) => x.id === selected);
   if (!c) return;
   $('chat-head').textContent = c.paneId ? `${c.name} · ${c.agentLabel} ${c.paneId} · ${c.statusKo}` : `${c.name} · ${c.agentLabel} · 대기 중`;
@@ -298,7 +432,24 @@ function updateChatHead() {
   $('msg').placeholder = can ? `${c.name}에게 보낼 말 (Enter로 보내기, Shift+Enter로 줄 바꿈)` : '연결된 칸이 없어 보낼 수 없습니다';
 }
 
+// 승무원 목록 접기/펴기. 폰에서는 처음에 접어 두고, 승무원을 고르면 다시 접는다.
+const narrow = () => matchMedia('(max-width: 900px)').matches;
+function setList(open, remember) {
+  $('crew-list').hidden = !open;
+  $('list-toggle').setAttribute('aria-expanded', String(open));
+  $('list-toggle').textContent = open ? '승무원 ▴' : '승무원 ▾';
+  if (remember) try { localStorage.setItem('crewListOpen', open ? '1' : '0'); } catch (e) {}
+}
+{
+  let saved = null;
+  try { saved = localStorage.getItem('crewListOpen'); } catch (e) {}
+  setList(narrow() ? false : saved !== '0', false);
+}
+$('list-toggle').addEventListener('click', () => setList($('crew-list').hidden, !narrow()));
+$('room-btn').addEventListener('click', () => selectRoom());
+
 function selectCrew(id) {
+  if (narrow()) setList(false, false);
   selected = id;
   lastText = null;
   pending = [];
@@ -347,6 +498,7 @@ function toBubbles(text) {
 async function loadChat() {
   const id = selected;
   if (!id) return;
+  if (id === ROOM) return loadRoom();
   let data;
   try {
     const r = await fetch('/api/chat?crew=' + encodeURIComponent(id));
@@ -376,7 +528,23 @@ function addBubble(cls, text) {
   const div = document.createElement('div');
   div.className = 'bubble ' + cls;
   div.textContent = text;
-  $('chat-log').append(div);
+  if (!cls.startsWith('crewmsg')) { $('chat-log').append(div); return; }
+  // 승무원이 한 말: 얼굴과 이름을 붙인다.
+  const c = crewNow.find((x) => x.id === selected);
+  const row = document.createElement('div');
+  row.className = 'msgrow';
+  const av = document.createElement('img');
+  av.className = 'av';
+  av.alt = '';
+  if (c) av.src = `/images/cut/${c.sprite}_base.png`;
+  const col = document.createElement('div');
+  col.className = 'col';
+  const nm = document.createElement('span');
+  nm.className = 'nm';
+  nm.textContent = c ? c.name : '';
+  col.append(nm, div);
+  row.append(av, col);
+  $('chat-log').append(row);
 }
 setInterval(loadChat, 1500);
 
@@ -412,7 +580,8 @@ $('new-chat').addEventListener('click', async () => {
   btn.disabled = true;
   $('new-note').textContent = '새 칸을 열고 AI를 켜는 중… (30초쯤 걸릴 수 있습니다)';
   try {
-    const r = await fetch('/api/new-chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const r = await fetch('/api/new-chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                             body: JSON.stringify({ cwd: $('new-proj').value }) });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '열지 못했습니다.');
     $('new-note').textContent = data.ready ? `${data.crewName}에게 새 칸 ${data.paneId}을(를) 연결했습니다.` : `${data.crewName} (${data.paneId}): ${data.problem}`;

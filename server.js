@@ -1,6 +1,6 @@
 // 점눈 우주선 연결 서버
 // 허더 상태를 주기적으로 읽고, 바뀔 때마다 웹소켓으로 내보낸다.
-// 허더에 쓰는 일은 채팅 입력창(/api/send)과 '새 대화' 버튼(/api/new-chat) 둘뿐이고, 나머지는 모두 읽기다.
+// 허더에 쓰는 일은 채팅 입력창(/api/send)과 '새 대화' 버튼(/api/new-chat) 둘뿐이고, 나머지(단체방 포함)는 모두 읽기다.
 //
 //   node server.js          실제 허더 읽기
 //   node server.js --demo   허더 없이 가짜 상태로 화면만 확인
@@ -14,6 +14,7 @@ const { WebSocketServer } = require('ws');
 const DEMO = process.argv.includes('--demo');
 const { readState, readPane, sendPrompt, openAgentPane } = DEMO ? require('./demo') : require('./herdr');
 const crew = require('./crew');
+const room = require('./room');
 
 const PORT = Number(process.env.PORT || 4317);
 const TAILSCALE = process.argv.includes('--tailscale');
@@ -137,6 +138,8 @@ async function handleApi(req, res, url, query) {
     if (!paneId) return json(res, 409, { error: '이 승무원에게 연결된 칸이 없습니다.' });
     try {
       await sendPrompt(SESSION, paneId, text); // 허더에 쓰는 유일한 곳
+      const who = current && current.crew.find((c) => c.id === body.crew);
+      if (who) room.sent(who, paneId, text);
       console.log(new Date().toLocaleTimeString('ko-KR'), `보냄 → ${body.crew} (${paneId}): ${text.slice(0, 60)}`);
       return json(res, 200, { ok: true, paneId });
     } catch (e) {
@@ -148,13 +151,25 @@ async function handleApi(req, res, url, query) {
     if (opening) return json(res, 409, { error: '새 대화를 여는 중입니다. 잠시만 기다려 주세요.' });
     const member = crew.newChatMember();
     if (!member) return json(res, 409, { error: "crew.config.json에 '새 대화'를 맡을 승무원(newChat)이 없습니다." });
-    if (crew.paneOf(member.id)) return json(res, 409, { error: `${member.name}은(는) 이미 칸 ${crew.paneOf(member.id)}에 연결되어 있습니다. 그 칸이 닫혀야 새 대화를 열 수 있습니다.` });
+    // 폴더: 화면에서 고른 것이 있으면 서버가 아는 목록(설정의 projects, 열려 있는 칸의 폴더)에 있을 때만 쓴다.
+    let asked = '';
+    try {
+      asked = String(JSON.parse((await readBody(req)) || '{}').cwd || '');
+    } catch {
+      return json(res, 400, { error: '요청을 읽지 못했습니다.' });
+    }
+    let cwd = crew.newChatCwd();
+    if (asked) {
+      cwd = crew.projectPath(asked);
+      if (!cwd) return json(res, 400, { error: '고를 수 있는 폴더 목록에 없는 폴더입니다.' });
+    }
+    if (!DEMO && !(fs.existsSync(cwd) && fs.statSync(cwd).isDirectory())) return json(res, 400, { error: `폴더가 없습니다: ${cwd}` });
     opening = true;
     try {
       const name = `ship-${Date.now().toString(36)}`; // 허더 안에서 겹치지 않는 에이전트 이름
-      const opened = await openAgentPane(SESSION, { cwd: crew.newChatCwd(), label: member.name, name, kind: crew.newChatAgent() });
+      const opened = await openAgentPane(SESSION, { cwd, label: member.name, name, kind: crew.newChatAgent() });
       crew.reserve(opened.paneId, member.id);
-      console.log(new Date().toLocaleTimeString('ko-KR'), `새 대화 → ${member.id} (${opened.paneId})${opened.ready ? '' : ' / ' + opened.problem}`);
+      console.log(new Date().toLocaleTimeString('ko-KR'), `새 대화 → ${member.id} (${opened.paneId}) ${cwd}${opened.ready ? '' : ' / ' + opened.problem}`);
       return json(res, 200, { ok: true, crew: member.id, crewName: member.name, ...opened });
     } catch (e) {
       return json(res, 502, { error: explain(e) });
@@ -162,9 +177,36 @@ async function handleApi(req, res, url, query) {
       opening = false;
     }
   }
+  if (url === '/api/room' && req.method === 'GET') {
+    return json(res, 200, { messages: room.since(Number(query.get('after')) || 0) });
+  }
   json(res, 404, { error: '없는 주소입니다.' });
 }
 let opening = false;
+
+// 단체방: 승무원이 붙은 칸들의 출력을 차례로 읽어(읽기만 한다) 새로 나온 말을 모은다.
+const ROOM_MS = Number(process.env.ROOM_MS || 4000);
+let collecting = false;
+async function collect() {
+  if (collecting || !current || !current.herdr.running) return;
+  collecting = true;
+  try {
+    const live = new Set();
+    for (const c of current.crew) {
+      if (!c.paneId) continue;
+      live.add(c.paneId);
+      try {
+        const text = await readPane(SESSION, c.paneId);
+        room.observe(c, c.paneId, text, ['idle', 'done', 'blocked'].includes(c.status));
+      } catch {
+        // 읽지 못한 칸은 다음 차례에 다시 읽는다.
+      }
+    }
+    room.prune(live);
+  } finally {
+    collecting = false;
+  }
+}
 
 function handle(req, res) {
   if (!trusted(req)) return json(res, 403, { error: '허용되지 않은 접속입니다.' });
@@ -249,5 +291,6 @@ for (const host of HOSTS) {
     console.log(`(${DEMO ? '시연 모드: 허더에 접속하지 않음' : `허더 세션: ${SESSION}`}, ${POLL_MS}ms마다 읽기)`);
     poll();
     setInterval(poll, POLL_MS);
+    setInterval(collect, ROOM_MS);
   });
 }

@@ -3,7 +3,8 @@
 //
 // 연결 규칙 (crew.config.json):
 //   - agents가 있는 승무원: 그 종류의 에이전트가 도는 칸 가운데 먼저 열린 칸 하나
-//   - newChat이 true인 승무원: '새 대화' 버튼으로 연 칸 가운데 먼저 열린 칸 하나
+//   - newChat이 true인 승무원: '새 대화' 버튼으로 연 칸 가운데 가장 나중에 연 칸 하나
+//     (새 대화를 또 열면 승무원이 새 칸으로 옮겨 가고, 이전 칸은 닫지 않고 '못 태운 칸'에 남는다)
 //     (버튼으로 연 칸의 id는 newchat-panes.json에 적어 두어, 서버를 다시 켜도 기억한다)
 //   - 짝이 없거나 자리가 찬 칸은 '못 태운 칸'으로 남는다
 
@@ -38,6 +39,11 @@ function loadConfig() {
       if (!c.newChat && !(Array.isArray(c.agents) && c.agents.length)) throw new Error(`${c.id}에 agents 또는 newChat이 필요합니다.`);
     }
     if (parsed.newChatAgent != null && !/^[a-z][a-z0-9_-]{0,31}$/.test(parsed.newChatAgent)) throw new Error('newChatAgent는 claude, codex처럼 영문 소문자 이름이어야 합니다.');
+    if (parsed.projects != null) {
+      if (!Array.isArray(parsed.projects)) throw new Error('projects는 목록이어야 합니다.');
+      for (const p of parsed.projects)
+        if (!p || typeof p.name !== 'string' || !p.name || typeof p.path !== 'string' || !p.path) throw new Error('projects의 각 항목에는 name과 path가 필요합니다.');
+    }
     config = parsed;
     configError = null;
   } catch (e) {
@@ -101,6 +107,15 @@ function update(state) {
   }
   for (const paneId of lastStatus.keys()) if (!zoneById.has(paneId)) lastStatus.delete(paneId);
 
+  // '새 대화'를 맡은 승무원은 버튼으로 연 칸 가운데 가장 나중에 연 칸으로 옮긴다.
+  const newChatOwner = config.crew.find((c) => c.newChat);
+  const openNewChat = [...newChatPanes].filter((id) => zoneById.has(id));
+  if (newChatOwner && openNewChat.length) {
+    const newest = openNewChat[openNewChat.length - 1];
+    for (const [paneId, crewId] of assigned) if (crewId === newChatOwner.id && paneId !== newest) assigned.delete(paneId);
+    assigned.set(newest, newChatOwner.id);
+  }
+
   // 빈 승무원에게 짝이 맞는 칸 가운데 먼저 열린 칸을 붙인다.
   for (const member of config.crew) {
     if ([...assigned.values()].includes(member.id)) continue;
@@ -140,7 +155,14 @@ function update(state) {
     };
   });
 
-  return { crew, waiting, cargo: { total: boxSeq, boxes: boxes.slice(-24) }, configError };
+  // '새 대화'에서 고를 수 있는 폴더: 설정의 projects + 지금 열려 있는 칸들의 작업 폴더
+  projects = (config.projects || []).map((p) => ({ name: p.name, path: p.path }));
+  for (const z of state.zones) {
+    if (!z.cwd || projects.some((p) => samePath(p.path, z.cwd))) continue;
+    projects.push({ name: path.win32.basename(z.cwd) || z.cwd, path: z.cwd });
+  }
+
+  return { crew, waiting, cargo: { total: boxSeq, boxes: boxes.slice(-24) }, configError, projects };
 }
 
 // 승무원에게 지금 연결된 칸 id (없으면 null)
@@ -155,8 +177,9 @@ function newChatMember() {
   return config.crew.find((c) => c.newChat) || null;
 }
 
-// '새 대화'로 연 칸을 승무원에게 미리 붙여 둔다.
+// '새 대화'로 연 칸을 승무원에게 미리 붙여 둔다. 그 승무원의 이전 연결은 푼다(칸은 그대로 둔다).
 function reserve(paneId, crewId) {
+  for (const [p, c] of assigned) if (c === crewId) assigned.delete(p);
   assigned.set(paneId, crewId);
   reserved.add(paneId);
   newChatPanes.add(paneId);
@@ -169,10 +192,19 @@ function newChatCwd() {
   return config.newChatCwd || require('os').homedir();
 }
 
+// 화면이 보낸 폴더가 고를 수 있는 목록에 있는 것인지 확인하고, 목록에 적힌 경로를 돌려준다(없으면 null).
+// 화면에서 아무 경로나 보내 칸을 열지 못하게 하려는 것이다.
+let projects = [];
+const samePath = (a, b) => String(a).replace(/[\\/]+$/, '').toLowerCase() === String(b).replace(/[\\/]+$/, '').toLowerCase();
+function projectPath(asked) {
+  const hit = projects.find((p) => samePath(p.path, asked));
+  return hit ? hit.path : null;
+}
+
 // '새 대화' 버튼이 실행할 에이전트 종류 (설정 파일의 newChatAgent, 비어 있으면 claude)
 function newChatAgent() {
   loadConfig();
   return config.newChatAgent || 'claude';
 }
 
-module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent };
+module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent, projectPath };

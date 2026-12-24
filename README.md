@@ -5,7 +5,8 @@
 - 에이전트가 일하면 승무원이 일하는 그림으로, 답을 기다리면 함장 호출 그림으로, 쉬면 수면 캡슐 그림으로 바뀝니다.
 - 일이 끝날 때마다 화물칸에 상자가 하나씩 쌓입니다.
 - 승무원을 누르면 그 칸의 최근 대화가 채팅처럼 보이고, 입력창으로 말을 보낼 수 있습니다.
-- '새 대화' 버튼으로 허더에 새 칸을 열고 AI를 실행할 수 있습니다.
+- '단체방'을 누르면 승무원들이 새로 한 말이 한곳에 시간순으로 모여 보입니다. 서버를 켠 뒤에 나온 말만 모이고, 보기 전용입니다.
+- '새 대화' 버튼으로 허더에 새 칸을 열고 AI를 실행할 수 있습니다. 프로젝트 폴더를 골라서 열 수 있습니다.
 - 테일스케일을 쓰면 폰에서도 같은 화면을 볼 수 있습니다.
 
 ## 준비물
@@ -77,10 +78,11 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 | 항목 | 뜻 |
 |---|---|
 | `newChatAgent` | '새 대화' 버튼이 실행할 AI (`claude`, `codex`, `opencode`, `gemini`, `agy` 등) |
-| `newChatCwd` | '새 대화'로 여는 칸의 작업 폴더. 비워 두면 사용자 홈 폴더 |
+| `newChatCwd` | '새 대화'에서 폴더를 고르지 않았을 때 쓰는 작업 폴더. 비워 두면 사용자 홈 폴더 |
+| `projects` | '새 대화'에서 고를 수 있는 프로젝트 폴더 목록. 예: `[{"name": "내 작업", "path": "C:\\Projects\\my_work"}]`. 지금 열려 있는 칸의 폴더는 적지 않아도 목록에 나옵니다 |
 | `crew[].name` | 승무원 이름 |
 | `crew[].agents` | 이 승무원이 맡는 에이전트 종류. 같은 종류 칸이 여럿이면 먼저 열린 칸 하나만 붙습니다 |
-| `crew[].newChat` | `true`이면 '새 대화' 버튼으로 연 칸을 맡습니다 |
+| `crew[].newChat` | `true`이면 '새 대화' 버튼으로 연 칸을 맡습니다. 새 대화를 또 열면 새 칸으로 옮겨 가고, 이전 칸은 닫히지 않고 '못 태운 칸'에 남습니다 |
 | `crew[].agentLabel` | 이름 아래에 작게 보이는 글 |
 | `crew[].color` | 그림 색: 분홍, 초록, 파랑, 노랑, 연보라 |
 | `crew[].room` | 방: `topLeft`, `topRight`, `bottomLeft`, `bottomRight`, `bridge` |
@@ -90,7 +92,7 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 이 서버가 허더에 쓰는 일은 두 가지뿐입니다.
 
 - 채팅 입력창: 고른 칸의 에이전트에게 글을 보냅니다.
-- '새 대화' 버튼: '점눈 우주선' 작업 공간에 새 칸을 열고 AI를 실행합니다.
+- '새 대화' 버튼: '점눈 우주선' 작업 공간에 새 칸을 열고 AI를 실행합니다. 폴더는 설정의 `projects`와 열려 있는 칸의 폴더 가운데서만 고를 수 있습니다.
 
 칸을 닫거나 비우는 일, 허더 설정을 바꾸는 일은 하지 않습니다. 나머지는 모두 읽기입니다.
 
@@ -108,6 +110,7 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 | `server.js` | 웹 서버와 웹소켓 |
 | `herdr.js` | 허더 연결 (읽기, 글 보내기, 새 칸 열기) |
 | `crew.js` | 승무원과 칸 짝짓기, 화물칸 상자 |
+| `room.js` | 단체방: 승무원들이 새로 한 말 모으기 |
 | `crew.config.json` | 승무원 설정 |
 | `setup.js` | 처음 설정 |
 | `install.ps1` | 윈도우 설치 도우미 |
