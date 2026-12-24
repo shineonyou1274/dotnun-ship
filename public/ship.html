@@ -33,7 +33,12 @@
 
   .crew { cursor: pointer; position: absolute; left: 50%; bottom: 7%; height: 66%; transform: translateX(-50%);
           display: flex; align-items: flex-end; justify-content: center; }
-  .room[data-room="bridge"] .crew { left: 27%; }
+  /* 한 방에 둘 이상이면 나란히 세우고 조금 작게 그린다 (위치는 render에서 left로 준다) */
+  .room.many .crew { height: 54%; }
+  .room.many .tag { padding: .2cqw .5cqw; font-size: 1.05cqw; }
+  .room.many .tag b { font-size: 1.15cqw; }
+  .room.many .tag small { font-size: .9cqw; }
+  .room.many .tag .wait { font-size: .85cqw; margin-left: .3cqw; padding: 0 .4cqw; }
   .crew img { height: 100%; width: auto; display: block; filter: drop-shadow(0 .5cqw .4cqw rgba(60, 40, 20, .28)); }
   .crew.pose-blocked img { height: 108%; }
   .crew.pose-working img { animation: bob 1.1s ease-in-out infinite; }
@@ -44,7 +49,7 @@
   .tag { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); white-space: nowrap; text-align: center;
          padding: .25cqw .9cqw; border-radius: 1.2cqw; font-size: 1.25cqw; line-height: 1.35;
          background: rgba(255, 250, 240, .92); color: #4a3524; border: .15cqw solid #c9a24a; }
-  .room[data-room="bridge"] .tag { left: 27%; top: 6%; }
+  .room[data-room="bridge"] .tag { top: 6%; }
   .tag b { display: block; font-size: 1.4cqw; }
   .tag small { display: block; font-size: 1.05cqw; color: #7a6a5a; }
   .tag span:empty { display: none; }
@@ -87,6 +92,24 @@
   #new-chat:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
   #new-note { font-size: 13px; color: #6b5a48; }
   #new-proj { max-width: 150px; padding: 6px 6px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524; font: inherit; }
+  #usage-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
+               font: inherit; font-weight: bold; cursor: pointer; white-space: nowrap; }
+  #usage-btn[aria-pressed="true"] { background: #e3d6bc; border-color: #3a5fae; }
+  #usage-btn:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
+  .card { background: #fff; border-radius: 12px; padding: 10px 12px; color: #2b2520; font-size: 14px; }
+  .card h3 { margin: 0 0 6px; font-size: 14px; }
+  .card .row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid #eee6d8; }
+  .card .row:first-of-type { border-top: 0; }
+  .card .row b { white-space: nowrap; }
+  .card small { display: block; color: #6b5a48; font-size: 12px; }
+  .card .who { display: flex; align-items: center; gap: 8px; padding-top: 8px; margin-top: 6px; border-top: 1px solid #eee6d8; }
+  .card .who:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+  .card .who span { flex: 1; min-width: 0; }
+  .card .who button { padding: 5px 10px; border-radius: 8px; border: 1px solid #3a5fae; background: #fff; color: #2f4f96; font: inherit; cursor: pointer; white-space: nowrap; }
+  .card .who button:disabled { opacity: .5; cursor: not-allowed; }
+  .meter { height: 8px; border-radius: 4px; background: #e9e1d2; overflow: hidden; margin: 3px 0; }
+  .meter i { display: block; height: 100%; background: #3a5fae; }
+  .meter i.hot { background: #c22525; }
   #room-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
               font: inherit; font-weight: bold; cursor: pointer; white-space: nowrap; }
   #room-btn[aria-pressed="true"] { background: #e3d6bc; border-color: #3a5fae; }
@@ -146,7 +169,7 @@
     footer a { display: none; }
     #chat { width: auto; flex: 1; border-left: 0; border-top: 2px solid #c9a24a; }
     #new-row { padding: 6px 8px; gap: 5px; flex-wrap: wrap; }
-    #new-chat, #room-btn, #list-toggle { padding: 6px 9px; }
+    #new-chat, #room-btn, #usage-btn, #list-toggle { padding: 6px 9px; }
     #new-proj { max-width: 96px; }
     #crew-list { max-height: 40%; }
     #chat-head { padding: 5px 10px; font-size: 13px; }
@@ -186,7 +209,7 @@
  </div>
 
   <aside id="chat" aria-label="승무원 채팅">
-    <div id="new-row"><button id="new-chat" type="button">＋ 새 대화</button><select id="new-proj" aria-label="새 대화를 열 프로젝트 폴더" hidden></select><button id="room-btn" type="button" aria-pressed="false">단체방</button><button id="list-toggle" type="button" aria-controls="crew-list" aria-expanded="true" aria-label="승무원 목록 접기/펴기">승무원 ▴</button><span id="new-note" role="status"></span></div>
+    <div id="new-row"><button id="new-chat" type="button">＋ 새 대화</button><select id="new-proj" aria-label="새 대화를 열 프로젝트 폴더" hidden></select><button id="room-btn" type="button" aria-pressed="false">단체방</button><button id="usage-btn" type="button" aria-pressed="false">사용량</button><button id="list-toggle" type="button" aria-controls="crew-list" aria-expanded="true" aria-label="승무원 목록 접기/펴기">승무원 ▴</button><span id="new-note" role="status"></span></div>
     <div id="crew-list"></div>
     <div id="chat-head">승무원을 골라 주세요</div>
     <div id="chat-log"><div class="note">목록이나 우주선 안의 승무원을 누르면<br>그 칸의 최근 대화가 여기에 보입니다.</div></div>
@@ -200,7 +223,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const TAPE = { pink: '#f4a7b9', jini: '#a9d5b5', blue: '#9fc3ea', yellow: '#f3d56b', jemini: '#b9a3e0' };
+const TAPE = { pink: '#f4a7b9', jini: '#a9d5b5', blue: '#9fc3ea', yellow: '#f3d56b', jemini: '#b9a3e0', orange: '#f2a565', teal: '#6fc9c4', red: '#ee6f66' };
 const crewEls = new Map(); // 승무원 id → { room, wrap, img, tag }
 const seenBoxes = new Set();
 let firstState = true;
@@ -229,10 +252,18 @@ function render(s) {
   // 승무원
   const live = new Set();
   document.querySelectorAll('.room').forEach((r) => r.classList.remove('blocked'));
+  // 같은 방에 선 승무원 수만큼 자리를 나눈다. 함장실은 오른쪽에 책상이 있어 왼쪽 55%만 쓴다.
+  const perRoom = {};
+  for (const c of s.crew || []) (perRoom[c.room] = perRoom[c.room] || []).push(c.id);
+  document.querySelectorAll('.room').forEach((r) => r.classList.toggle('many', (perRoom[r.dataset.room] || []).length > 1));
   for (const c of s.crew || []) {
     const el = crewEl(c);
     if (!el) continue;
     live.add(c.id);
+    const mates = perRoom[c.room];
+    const left = (c.room === 'bridge' ? 55 : 100) * (mates.indexOf(c.id) + 0.5) / mates.length + '%';
+    el.wrap.style.left = left;
+    el.tag.style.left = left;
     const src = `/images/cut/${c.sprite}_${c.pose}.png`;
     if (el.img.getAttribute('src') !== src) el.img.src = src;
     el.img.alt = `${c.name}: ${c.statusKo}`;
@@ -421,8 +452,100 @@ function selectRoom() {
   loadRoom();
 }
 
+// ---------- 사용량: 오늘 쓴 토큰(기록 파일 읽기)과 한도(버튼을 누르면 칸에 물어본다) ----------
+const USAGE = '@usage';
+let usageKey = '';
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+async function askLimit(crewId, btn) {
+  btn.disabled = true;
+  btn.textContent = '물어보는 중…';
+  showError('');
+  try {
+    const r = await fetch('/api/limits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ crew: crewId }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || '확인하지 못했습니다.');
+    if (!data.items.length) showError('한도 화면에서 숫자를 읽지 못했습니다.');
+  } catch (e) {
+    showError('한도를 확인하지 못했습니다: ' + e.message);
+  }
+  usageKey = '';
+  loadUsage();
+}
+async function loadUsage() {
+  let data;
+  try {
+    const r = await fetch('/api/usage');
+    data = await r.json();
+    if (!r.ok) throw new Error(data.error || '읽지 못했습니다.');
+  } catch (e) {
+    if (selected === USAGE) $('chat-log').replaceChildren(note('사용량을 읽지 못했습니다: ' + e.message));
+    return;
+  }
+  if (selected !== USAGE) return;
+  const key = JSON.stringify(data);
+  if (key === usageKey) return;
+  usageKey = key;
+  const tok = mk('div', 'card');
+  tok.append(mk('h3', '', '오늘 쓴 토큰'));
+  for (const t of data.tokens) {
+    const row = mk('div', 'row');
+    const left = mk('span', '', t.label);
+    left.append(mk('small', '', t.note));
+    row.append(left, mk('b', '', t.tokens == null ? '-' : t.tokens.toLocaleString('ko-KR')));
+    tok.append(row);
+  }
+  tok.append(mk('small', '', '이 PC에 남은 기록을 읽은 값입니다. 허더 밖에서 쓴 것도 합쳐집니다. Gemini·Antigravity는 읽을 수 없습니다.'));
+  const lim = mk('div', 'card');
+  lim.append(mk('h3', '', '한도'));
+  if (!data.limits.length) lim.append(mk('small', '', '한도를 물어볼 수 있는 승무원(Claude Code)이 연결되어 있지 않습니다.'));
+  for (const c of data.limits) {
+    const who = mk('div', 'who');
+    const name = mk('span', '', `${c.crewName} · ${c.agent}`);
+    name.append(mk('small', '', c.last ? `${hhmm(c.last.at)}에 확인` : '아직 확인하지 않았습니다'));
+    const btn = mk('button', '', '한도 확인');
+    btn.type = 'button';
+    btn.disabled = !c.resting;
+    btn.title = c.resting ? `${c.crewName}의 칸(${c.paneId})에 사용량 명령을 보냅니다` : '쉬는 중일 때만 물어볼 수 있습니다';
+    btn.addEventListener('click', () => askLimit(c.crew, btn));
+    who.append(name, btn);
+    lim.append(who);
+    for (const i of c.last ? c.last.items : []) {
+      const used = i.kind === 'left' ? 100 - i.percent : i.percent;
+      const row = mk('div', '');
+      row.append(mk('small', '', `${i.label} · ${i.detail}`));
+      const meter = mk('div', 'meter');
+      const bar = mk('i', used >= 80 ? 'hot' : '');
+      bar.style.width = Math.min(100, used) + '%';
+      meter.append(bar);
+      row.append(meter);
+      lim.append(row);
+    }
+    if (c.last && !c.last.items.length) lim.append(mk('small', '', '한도 화면에서 숫자를 읽지 못했습니다.'));
+  }
+  lim.append(mk('small', '', "'한도 확인'을 누르면 그 승무원의 칸에 /usage 명령을 보내 화면을 읽고 창을 닫습니다. 지금은 Claude Code만 됩니다."));
+  $('chat-log').replaceChildren(tok, lim);
+  $('chat-log').dataset.crew = USAGE;
+}
+function selectUsage() {
+  if (narrow()) setList(false, false);
+  selected = USAGE;
+  usageKey = '';
+  lastText = null;
+  pending = [];
+  showError('');
+  document.querySelectorAll('.room').forEach((r) => r.classList.remove('selected'));
+  renderCrewList(crewNow);
+  $('chat-head').textContent = '사용량';
+  $('msg').disabled = true;
+  $('send').disabled = true;
+  $('msg').placeholder = '말을 걸려면 승무원을 골라 주세요';
+  $('chat-log').replaceChildren(note('불러오는 중…'));
+  loadUsage();
+}
+
 function updateChatHead() {
   $('room-btn').setAttribute('aria-pressed', String(selected === ROOM));
+  $('usage-btn').setAttribute('aria-pressed', String(selected === USAGE));
   const c = crewNow.find((x) => x.id === selected);
   if (!c) return;
   $('chat-head').textContent = c.paneId ? `${c.name} · ${c.agentLabel} ${c.paneId} · ${c.statusKo}` : `${c.name} · ${c.agentLabel} · 대기 중`;
@@ -447,6 +570,7 @@ function setList(open, remember) {
 }
 $('list-toggle').addEventListener('click', () => setList($('crew-list').hidden, !narrow()));
 $('room-btn').addEventListener('click', () => selectRoom());
+$('usage-btn').addEventListener('click', () => selectUsage());
 
 function selectCrew(id) {
   if (narrow()) setList(false, false);
@@ -499,6 +623,7 @@ async function loadChat() {
   const id = selected;
   if (!id) return;
   if (id === ROOM) return loadRoom();
+  if (id === USAGE) return loadUsage();
   let data;
   try {
     const r = await fetch('/api/chat?crew=' + encodeURIComponent(id));

@@ -146,16 +146,23 @@ async function runningSocket(sessionName) {
 }
 
 // 읽기: 칸의 최근 출력(글자만).
-async function readPane(sessionName, paneId, lines = 200) {
+// source: 'recent_unwrapped'(최근 출력, 기본) 또는 'visible'(지금 화면에 보이는 것만)
+async function readPane(sessionName, paneId, lines = 200, source = 'recent_unwrapped') {
   const socket = await runningSocket(sessionName);
-  const result = await request(socket, 'pane.read', { pane_id: paneId, source: 'recent_unwrapped', lines });
+  const result = await request(socket, 'pane.read', { pane_id: paneId, source, lines });
   return result.read.text;
 }
 
-// 쓰기(이 모듈에서 유일): 칸의 에이전트에게 글을 보내고 엔터를 누른다.
+// 쓰기: 칸의 에이전트에게 글을 보내고 엔터를 누른다. (채팅 입력창, '한도 확인' 버튼)
 async function sendPrompt(sessionName, paneId, text) {
   const socket = await runningSocket(sessionName);
   await request(socket, 'agent.prompt', { target: paneId, text }, 10000);
+}
+
+// 쓰기('한도 확인' 버튼 전용): 칸의 에이전트에게 키를 보낸다 (예: 사용량 창을 닫는 esc).
+async function sendKeys(sessionName, paneId, keys) {
+  const socket = await runningSocket(sessionName);
+  await request(socket, 'agent.send_keys', { target: paneId, keys }, 10000);
 }
 
 // 쓰기('새 대화' 버튼 전용): 새 칸을 하나 열고 그 칸에서 에이전트(kind, 기본 claude)를 실행한다.
@@ -181,7 +188,7 @@ async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' })
   }
 }
 
-module.exports = { readState, readPane, sendPrompt, openAgentPane, STATUS_KO, SHIP_WORKSPACE };
+module.exports = { readState, readPane, sendPrompt, sendKeys, openAgentPane, STATUS_KO, SHIP_WORKSPACE };
 
 // 직접 실행하면 한 번 읽어서 글자로 찍는다:  node herdr.js [세션이름]
 if (require.main === module) {

@@ -16,7 +16,8 @@ JOBS = [  # (원본 파일, 잘라 낸 조각 이름들)
     ("crew_three.png", ["pink_base", "blue_base", "yellow_base"]),
     ("jini.png", ["jini_base"]),
     ("jemini.png", ["jemini_base"]),
-] + [(f"{who}_states.png", [f"{who}_{p}" for p in POSES]) for who in ["pink", "blue", "yellow", "jini", "jemini"]]
+    ("crew_three2.png", ["orange_base", "teal_base", "red_base"]),
+] + [(f"{who}_states.png", [f"{who}_{p}" for p in POSES]) for who in ["pink", "blue", "yellow", "jini", "jemini", "orange", "teal", "red"]]
 
 
 def remove_background(rgb):

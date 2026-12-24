@@ -15,7 +15,7 @@ const CONFIG_PATH = path.join(__dirname, 'crew.config.json');
 const MAX_BOXES = 200;
 
 // 설정의 color → 그림 파일 이름 앞부분 (images/cut/<이름>_working.png …)
-const SPRITES = { 분홍: 'pink', 초록: 'jini', 파랑: 'blue', 노랑: 'yellow', 연보라: 'jemini' };
+const SPRITES = { 분홍: 'pink', 초록: 'jini', 파랑: 'blue', 노랑: 'yellow', 연보라: 'jemini', 주황: 'orange', 청록: 'teal', 빨강: 'red' };
 const ROOMS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight', 'bridge'];
 
 let config = { crew: [] };

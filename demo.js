@@ -31,8 +31,10 @@ async function sendPrompt(_session, paneId, text) {
   sent.set(paneId, [...(sent.get(paneId) || []), text]);
 }
 
+async function sendKeys() {}
+
 async function openAgentPane() {
   throw new Error('시연 모드에서는 새 대화를 열 수 없습니다.');
 }
 
-module.exports = { readState, readPane, sendPrompt, openAgentPane };
+module.exports = { readState, readPane, sendPrompt, sendKeys, openAgentPane };

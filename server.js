@@ -1,6 +1,7 @@
 // 점눈 우주선 연결 서버
 // 허더 상태를 주기적으로 읽고, 바뀔 때마다 웹소켓으로 내보낸다.
-// 허더에 쓰는 일은 채팅 입력창(/api/send)과 '새 대화' 버튼(/api/new-chat) 둘뿐이고, 나머지(단체방 포함)는 모두 읽기다.
+// 허더에 쓰는 일은 채팅 입력창(/api/send), '새 대화' 버튼(/api/new-chat), '한도 확인' 버튼(/api/limits) 셋뿐이고,
+// 나머지(단체방, 오늘 쓴 토큰 포함)는 모두 읽기다.
 //
 //   node server.js          실제 허더 읽기
 //   node server.js --demo   허더 없이 가짜 상태로 화면만 확인
@@ -12,9 +13,10 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const DEMO = process.argv.includes('--demo');
-const { readState, readPane, sendPrompt, openAgentPane } = DEMO ? require('./demo') : require('./herdr');
+const { readState, readPane, sendPrompt, sendKeys, openAgentPane } = DEMO ? require('./demo') : require('./herdr');
 const crew = require('./crew');
 const room = require('./room');
+const usage = require('./usage');
 
 const PORT = Number(process.env.PORT || 4317);
 const TAILSCALE = process.argv.includes('--tailscale');
@@ -117,6 +119,7 @@ async function handleApi(req, res, url, query) {
   if (url === '/api/chat' && req.method === 'GET') {
     const paneId = crew.paneOf(query.get('crew'));
     if (!paneId) return json(res, 200, { paneId: null, text: '' });
+    if (asking) return json(res, 503, { error: '한도를 확인하는 중입니다.' });
     try {
       return json(res, 200, { paneId, text: await readPane(SESSION, paneId) });
     } catch (e) {
@@ -177,6 +180,37 @@ async function handleApi(req, res, url, query) {
       opening = false;
     }
   }
+  if (url === '/api/usage' && req.method === 'GET') {
+    const t = usage.tokensToday();
+    const can = (current ? current.crew : []).filter((c) => c.paneId && usage.LIMIT_COMMANDS[c.agent])
+      .map((c) => ({ crew: c.id, crewName: c.name, sprite: c.sprite, agent: c.agent, paneId: c.paneId, resting: ['idle', 'done'].includes(c.status), last: limits.get(c.agent) || null }));
+    return json(res, 200, { tokens: t.rows, tokensAt: t.at, limits: can });
+  }
+  if (url === '/api/limits' && req.method === 'POST') {
+    if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { error: '요청을 읽지 못했습니다.' });
+    }
+    const c = current && current.crew.find((x) => x.id === body.crew);
+    const how = c && usage.LIMIT_COMMANDS[c.agent];
+    if (!c || !c.paneId || !how) return json(res, 409, { error: '이 승무원에게는 한도를 물어볼 수 없습니다.' });
+    if (!['idle', 'done'].includes(c.status)) return json(res, 409, { error: `${c.name}이(가) 쉬는 중일 때만 물어볼 수 있습니다.` });
+    if (asking) return json(res, 409, { error: '다른 한도를 확인하는 중입니다. 잠시만 기다려 주세요.' });
+    asking = true;
+    try {
+      const result = await askLimits(c, how);
+      limits.set(c.agent, result);
+      console.log(new Date().toLocaleTimeString('ko-KR'), `한도 확인 → ${c.id} (${c.paneId}): ${result.items.map((i) => `${i.label} ${i.percent}%`).join(', ') || '읽지 못함'}`);
+      return json(res, 200, result);
+    } catch (e) {
+      return json(res, 502, { error: explain(e) });
+    } finally {
+      asking = false;
+    }
+  }
   if (url === '/api/room' && req.method === 'GET') {
     return json(res, 200, { messages: room.since(Number(query.get('after')) || 0) });
   }
@@ -184,11 +218,46 @@ async function handleApi(req, res, url, query) {
 }
 let opening = false;
 
+// 한도 확인: 쉬고 있는 칸에 사용량을 보여 달라는 명령을 보내고, 나온 화면을 읽는다.
+// 화면을 덮는 창이 뜨는 에이전트는 아래로 내려 나머지도 읽은 뒤 Esc로 창을 닫는다.
+const limits = new Map(); // 에이전트 종류 → 마지막으로 확인한 결과 (같은 계정이면 칸마다 같다)
+let asking = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function askLimits(c, how) {
+  // 다른 읽기(단체방 모으기)가 끝나기를 기다린다. 확인하는 동안에는 이 화면 말고는 칸을 읽지 않는다.
+  for (let i = 0; collecting && i < 40; i++) await sleep(250);
+  const before = await readPane(SESSION, c.paneId, 200, 'visible');
+  await sendPrompt(SESSION, c.paneId, how.command);
+  let text = '';
+  try {
+    // 화면이 바뀔 때까지(최대 8초쯤) 기다린다.
+    for (let i = 0; i < 8; i++) {
+      await sleep(1000);
+      text = await readPane(SESSION, c.paneId, 200, 'visible');
+      if (text !== before && /\d\s*%/.test(text.slice(-1200))) break;
+    }
+    if (how.dialog) {
+      for (let i = 0; i < 6; i++) { // 두 줄씩 내려 가며 읽어, 창이 좁아 가려진 항목도 모은다
+        await sendKeys(SESSION, c.paneId, ['down', 'down']);
+        await sleep(350);
+        text += '\n\n' + (await readPane(SESSION, c.paneId, 200, 'visible'));
+      }
+    }
+  } finally {
+    if (how.dialog) await sendKeys(SESSION, c.paneId, ['esc']);
+  }
+  // 명령을 보낸 뒤에 나온 부분만 본다.
+  const cut = text.lastIndexOf(how.command);
+  const items = usage.parseLimits(how.dialog || cut < 0 ? text : text.slice(cut), how.label);
+  if (!items.length) console.log(`한도 화면을 풀지 못했습니다 (${c.paneId}):\n${text.slice(-600)}`);
+  return { at: Date.now(), crewName: c.name, paneId: c.paneId, items };
+}
+
 // 단체방: 승무원이 붙은 칸들의 출력을 차례로 읽어(읽기만 한다) 새로 나온 말을 모은다.
 const ROOM_MS = Number(process.env.ROOM_MS || 4000);
 let collecting = false;
 async function collect() {
-  if (collecting || !current || !current.herdr.running) return;
+  if (collecting || asking || !current || !current.herdr.running) return;
   collecting = true;
   try {
     const live = new Set();
