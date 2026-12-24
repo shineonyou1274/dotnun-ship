@@ -1,6 +1,7 @@
 node_modules/
 newchat-panes.json
 *.log
-# 원본 그림(화면에는 ship.png 와 images/cut 만 쓰인다)
+# 원본 그림(화면에는 ship.png 와 images/cut 만 쓰인다). preview.png 는 README 에 넣는 화면 사진
 images/*.png
 !images/ship.png
+!images/preview.png
