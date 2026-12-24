@@ -68,7 +68,7 @@ function request(socketPath, method, params = {}, timeoutMs = 3000) {
       if (nl < 0) return;
       try {
         const msg = JSON.parse(buf.slice(0, nl));
-        if (msg.error) finish(reject, Object.assign(new Error(`${msg.error.code}: ${msg.error.message}`), { code: msg.error.code }));
+        if (msg.error) finish(reject, Object.assign(new Error(`${msg.error.code}: ${msg.error.message}`), { code: msg.error.code, answered: true }));
         else finish(resolve, msg.result);
       } catch (e) {
         finish(reject, e);
@@ -121,17 +121,8 @@ function normalize(snapshot) {
 // 한 번 읽기: 항상 값을 돌려주고, 실패 이유는 herdr.error에 담는다.
 async function readState(sessionName) {
   const base = { session: sessionName, running: false, version: null, error: null };
-  let session;
   try {
-    session = await findSession(sessionName);
-  } catch (e) {
-    return { herdr: { ...base, error: e.message }, zones: [], counts: null };
-  }
-  if (!session.running) {
-    return { herdr: { ...base, error: '터미널 서버가 꺼져 있습니다.' }, zones: [], counts: null };
-  }
-  try {
-    const result = await request(session.socket_path, 'session.snapshot');
+    const result = await ask(sessionName, 'session.snapshot');
     const snap = result.snapshot;
     return { herdr: { ...base, running: true, version: snap.version }, ...normalize(snap) };
   } catch (e) {
@@ -139,30 +130,43 @@ async function readState(sessionName) {
   }
 }
 
+// 소켓 경로는 잠깐 기억해 둔다. 요청할 때마다 CLI를 새로 띄우면 한 번 읽는 데 1초 가까이 걸린다.
+// 연결이 안 되면(서버가 꺼졌거나 다시 켜져 경로가 바뀜) 기억을 지우고 다음에 다시 찾는다.
+const SOCKET_KEEP_MS = 30000;
+let known = null; // { name, socket, at }
 async function runningSocket(sessionName) {
+  if (known && known.name === sessionName && Date.now() - known.at < SOCKET_KEEP_MS) return known.socket;
+  known = null;
   const session = await findSession(sessionName);
   if (!session.running) throw new Error('터미널 서버가 꺼져 있습니다.');
-  return session.socket_path;
+  known = { name: sessionName, socket: session.socket_path, at: Date.now() };
+  return known.socket;
+}
+async function ask(sessionName, method, params, timeoutMs) {
+  const socket = await runningSocket(sessionName);
+  try {
+    return await request(socket, method, params, timeoutMs);
+  } catch (e) {
+    if (!e.answered) known = null; // 응답 자체를 못 받았을 때만
+    throw e;
+  }
 }
 
 // 읽기: 칸의 최근 출력(글자만).
 // source: 'recent_unwrapped'(최근 출력, 기본) 또는 'visible'(지금 화면에 보이는 것만)
 async function readPane(sessionName, paneId, lines = 200, source = 'recent_unwrapped') {
-  const socket = await runningSocket(sessionName);
-  const result = await request(socket, 'pane.read', { pane_id: paneId, source, lines });
+  const result = await ask(sessionName, 'pane.read', { pane_id: paneId, source, lines });
   return result.read.text;
 }
 
 // 쓰기: 칸의 에이전트에게 글을 보내고 엔터를 누른다. (채팅 입력창, '한도 확인' 버튼)
 async function sendPrompt(sessionName, paneId, text) {
-  const socket = await runningSocket(sessionName);
-  await request(socket, 'agent.prompt', { target: paneId, text }, 10000);
+  await ask(sessionName, 'agent.prompt', { target: paneId, text }, 10000);
 }
 
 // 쓰기('한도 확인' 버튼 전용): 칸의 에이전트에게 키를 보낸다 (예: 사용량 창을 닫는 esc).
 async function sendKeys(sessionName, paneId, keys) {
-  const socket = await runningSocket(sessionName);
-  await request(socket, 'agent.send_keys', { target: paneId, keys }, 10000);
+  await ask(sessionName, 'agent.send_keys', { target: paneId, keys }, 10000);
 }
 
 // 쓰기('새 대화' 버튼 전용): 새 칸을 하나 열고 그 칸에서 에이전트(kind, 기본 claude)를 실행한다.
