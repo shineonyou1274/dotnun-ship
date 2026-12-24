@@ -1,10 +1,10 @@
 // 점눈 우주선 연결 서버
-// 허더 상태를 주기적으로 읽고, 바뀔 때마다 웹소켓으로 내보낸다.
-// 허더에 쓰는 일은 채팅 입력창(/api/send), '새 대화' 버튼(/api/new-chat), '한도 확인' 버튼(/api/limits) 셋뿐이고,
+// herdr 상태를 주기적으로 읽고, 바뀔 때마다 웹소켓으로 내보낸다.
+// herdr에 쓰는 일은 채팅 입력창(/api/send), '새 대화' 버튼(/api/new-chat), '한도 확인' 버튼(/api/limits) 셋뿐이고,
 // 나머지(단체방, 오늘 쓴 토큰 포함)는 모두 읽기다.
 //
-//   node server.js          실제 허더 읽기
-//   node server.js --demo   허더 없이 가짜 상태로 화면만 확인
+//   node server.js          실제 herdr 읽기
+//   node server.js --demo   herdr 없이 가짜 상태로 화면만 확인
 //   node server.js --tailscale   이 PC와, 테일스케일로 이어진 내 기기에서만 접속 허용
 //   환경 변수: PORT(기본 4317), HOST(기본 127.0.0.1, 쉼표로 여러 개), HERDR_SESSION(기본 default), POLL_MS(기본 700)
 
@@ -109,7 +109,7 @@ function readBody(req) {
 
 function explain(e) {
   if (e.code === 'agent_blocked')
-    return '승무원이 승인·질문 화면에서 기다리고 있어 글을 보낼 수 없습니다. 허더에서 직접 답해 주세요.';
+    return '승무원이 승인·질문 화면에서 기다리고 있어 글을 보낼 수 없습니다. herdr에서 직접 답해 주세요.';
   if (e.code === 'agent_not_found' || e.code === 'pane_not_found') return '그 칸에 에이전트가 없습니다.';
   return e.message;
 }
@@ -140,7 +140,7 @@ async function handleApi(req, res, url, query) {
     const paneId = crew.paneOf(body.crew);
     if (!paneId) return json(res, 409, { error: '이 승무원에게 연결된 칸이 없습니다.' });
     try {
-      await sendPrompt(SESSION, paneId, text); // 허더에 쓰는 유일한 곳
+      await sendPrompt(SESSION, paneId, text); // herdr에 쓰는 유일한 곳
       const who = current && current.crew.find((c) => c.id === body.crew);
       if (who) room.sent(who, paneId, text);
       console.log(new Date().toLocaleTimeString('ko-KR'), `보냄 → ${body.crew} (${paneId}): ${text.slice(0, 60)}`);
@@ -169,7 +169,7 @@ async function handleApi(req, res, url, query) {
     if (!DEMO && !(fs.existsSync(cwd) && fs.statSync(cwd).isDirectory())) return json(res, 400, { error: `폴더가 없습니다: ${cwd}` });
     opening = true;
     try {
-      const name = `ship-${Date.now().toString(36)}`; // 허더 안에서 겹치지 않는 에이전트 이름
+      const name = `ship-${Date.now().toString(36)}`; // herdr 안에서 겹치지 않는 에이전트 이름
       const opened = await openAgentPane(SESSION, { cwd, label: member.name, name, kind: crew.newChatAgent() });
       crew.reserve(opened.paneId, member.id);
       console.log(new Date().toLocaleTimeString('ko-KR'), `새 대화 → ${member.id} (${opened.paneId}) ${cwd}${opened.ready ? '' : ' / ' + opened.problem}`);
@@ -178,6 +178,26 @@ async function handleApi(req, res, url, query) {
       return json(res, 502, { error: explain(e) });
     } finally {
       opening = false;
+    }
+  }
+  if (url === '/api/rename' && req.method === 'POST') {
+    // 승무원 이름 바꾸기: 이 폴더의 crew.config.json만 고친다. herdr에는 아무것도 보내지 않는다.
+    if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { error: '요청을 읽지 못했습니다.' });
+    }
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name || name.length > 12 || /[\u0000-\u001f\u007f]/.test(name)) return json(res, 400, { error: '이름은 1~12자로 적어 주세요.' });
+    if (DEMO) return json(res, 409, { error: '시연 모드에서는 이름을 바꿀 수 없습니다.' });
+    try {
+      crew.rename(String(body.crew || ''), name);
+      console.log(new Date().toLocaleTimeString('ko-KR'), `이름 바꿈 → ${body.crew}: ${name}`);
+      return json(res, 200, { ok: true, name });
+    } catch (e) {
+      return json(res, 400, { error: e.message });
     }
   }
   if (url === '/api/usage' && req.method === 'GET') {
@@ -320,7 +340,7 @@ function diff(prev, next) {
   }
   for (const id of before.keys()) changes.push({ kind: 'closed', id });
   if (prev && prev.herdr.running !== next.herdr.running)
-    changes.push({ kind: 'herdr', to: next.herdr.running ? '허더 켜짐' : '허더 꺼짐' });
+    changes.push({ kind: 'herdr', to: next.herdr.running ? 'herdr 켜짐' : 'herdr 꺼짐' });
   return changes;
 }
 
@@ -357,7 +377,7 @@ for (const host of HOSTS) {
     console.log(`점눈 우주선: http://${host}:${PORT}`);
     if (++ready < HOSTS.length) return;
     if (tailnet && tailnet.name) console.log(`폰에서는 이 주소도 됩니다: http://${tailnet.name}:${PORT}`);
-    console.log(`(${DEMO ? '시연 모드: 허더에 접속하지 않음' : `허더 세션: ${SESSION}`}, ${POLL_MS}ms마다 읽기)`);
+    console.log(`(${DEMO ? '시연 모드: herdr에 접속하지 않음' : `herdr 세션: ${SESSION}`}, ${POLL_MS}ms마다 읽기)`);
     poll();
     setInterval(poll, POLL_MS);
     setInterval(collect, ROOM_MS);

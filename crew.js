@@ -1,5 +1,5 @@
-// 허더 칸을 승무원에게 연결하고, 끝난 일을 화물칸 상자로 쌓는다.
-// 허더에는 아무것도 보내지 않는다. 읽어 온 상태만 가지고 계산한다.
+// herdr 칸을 승무원에게 연결하고, 끝난 일을 화물칸 상자로 쌓는다.
+// herdr에는 아무것도 보내지 않는다. 읽어 온 상태만 가지고 계산한다.
 //
 // 연결 규칙 (crew.config.json):
 //   - agents가 있는 승무원: 그 종류의 에이전트가 도는 칸 가운데 먼저 열린 칸 하나
@@ -59,7 +59,7 @@ const lastStatus = new Map(); // 칸 id → 직전 상태
 const boxes = []; // 화물칸 상자 (서버를 끄면 비워진다)
 let boxSeq = 0;
 
-// '새 대화' 버튼으로 연 칸 id 목록. 허더가 아니라 이 폴더의 파일에만 적는다.
+// '새 대화' 버튼으로 연 칸 id 목록. herdr가 아니라 이 폴더의 파일에만 적는다.
 const NEWCHAT_PATH = path.join(__dirname, 'newchat-panes.json');
 let newChatPanes = new Set();
 try {
@@ -192,6 +192,26 @@ function newChatCwd() {
   return config.newChatCwd || require('os').homedir();
 }
 
+// 화면에서 승무원 이름을 바꾼다. crew.config.json의 name만 고친다(다른 줄의 모양은 그대로 둔다).
+function rename(crewId, name) {
+  const raw = fs.readFileSync(CONFIG_PATH, 'utf8');
+  const parsed = JSON.parse(raw);
+  const member = (parsed.crew || []).find((c) => c.id === crewId);
+  if (!member) throw new Error('그런 승무원이 없습니다.');
+  member.name = name;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`("id"\\s*:\\s*${esc(JSON.stringify(crewId))}\\s*,\\s*"name"\\s*:\\s*)"(?:[^"\\\\]|\\\\.)*"`);
+  let out = raw.replace(re, (_m, head) => head + JSON.stringify(name));
+  let ok = false;
+  try {
+    ok = JSON.parse(out).crew.find((c) => c.id === crewId).name === name;
+  } catch {
+    ok = false;
+  }
+  if (!ok) out = JSON.stringify(parsed, null, 2) + '\n'; // 줄 모양이 달라 못 찾았으면 파일 전체를 다시 쓴다
+  fs.writeFileSync(CONFIG_PATH, out);
+}
+
 // 화면이 보낸 폴더가 고를 수 있는 목록에 있는 것인지 확인하고, 목록에 적힌 경로를 돌려준다(없으면 null).
 // 화면에서 아무 경로나 보내 칸을 열지 못하게 하려는 것이다.
 let projects = [];
@@ -207,4 +227,4 @@ function newChatAgent() {
   return config.newChatAgent || 'claude';
 }
 
-module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent, projectPath };
+module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent, projectPath, rename };

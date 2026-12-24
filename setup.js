@@ -1,6 +1,6 @@
 // 처음 설정: 필요한 프로그램이 있는지 확인하고, 몇 가지를 물어 crew.config.json을 만든다.
 //   node setup.js
-// 이 스크립트는 아무것도 설치하지 않고, 허더에도 아무것도 쓰지 않는다. 이 폴더의 crew.config.json만 고친다.
+// 이 스크립트는 아무것도 설치하지 않고, herdr에도 아무것도 쓰지 않는다. 이 폴더의 crew.config.json만 고친다.
 
 const fs = require('fs');
 const path = require('path');
@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 
 const CONFIG_PATH = path.join(__dirname, 'crew.config.json');
 
-// 고를 수 있는 AI: 허더가 알아보는 종류 이름(kind), 화면에 보일 이름, 실행 명령
+// 고를 수 있는 AI: herdr가 알아보는 종류 이름(kind), 화면에 보일 이름, 실행 명령
 const AGENTS = [
   { kind: 'claude', label: 'Claude Code', cmd: 'claude' },
   { kind: 'codex', label: 'Codex', cmd: 'codex' },
@@ -46,7 +46,7 @@ async function main() {
   console.log('1) 필요한 프로그램');
   const herdr = has('herdr');
   const tail = tailscaleFound();
-  console.log(`   허더(herdr)   : ${herdr ? '있음' : '없음 → README의 설치 방법을 따라 주세요. 없으면 화면에 승무원이 연결되지 않습니다.'}`);
+  console.log(`   herdr   : ${herdr ? '있음' : '없음 → README의 설치 방법을 따라 주세요. 없으면 화면에 승무원이 연결되지 않습니다.'}`);
   console.log(`   테일스케일    : ${tail ? '있음' : '없음 → 폰에서 볼 때만 필요합니다.'}`);
   const installed = AGENTS.filter((a) => has(a.cmd));
   console.log(`   설치된 AI 도구: ${installed.length ? installed.map((a) => a.label).join(', ') : '찾지 못함'}`);
@@ -87,7 +87,7 @@ async function main() {
   console.log('\n켜는 방법');
   console.log('   이 PC에서만 보기 : npm start          → http://127.0.0.1:4317');
   console.log('   폰에서도 보기    : npm run start:phone (테일스케일이 켜져 있어야 합니다)');
-  console.log('   허더 없이 구경   : npm run demo\n');
+  console.log('   herdr 없이 구경   : npm run demo\n');
 }
 
 main();

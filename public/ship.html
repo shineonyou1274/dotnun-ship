@@ -119,8 +119,11 @@
   #list-toggle:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
   #crew-list { display: flex; flex-direction: column; border-bottom: 1px solid #dccfb8; flex: none; overflow-y: auto; }
   #crew-list[hidden] { display: none; }
-  #crew-list button { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 0; border-bottom: 1px solid #ebe1cf;
+  #crew-list .item { display: flex; border-bottom: 1px solid #ebe1cf; }
+  #crew-list button { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 0;
           background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  #crew-list .pick { flex: 1; min-width: 0; }
+  #crew-list .ren { flex: none; padding: 7px 12px; color: #6b5a48; border-left: 1px solid #ebe1cf; }
   #crew-list button:hover { background: #efe6d4; }
   #crew-list button[aria-pressed="true"] { background: #e3d6bc; }
   #crew-list button:focus-visible, #send:focus-visible, #msg:focus-visible { outline: 2px solid #3a5fae; outline-offset: -2px; }
@@ -201,7 +204,7 @@
 
   <footer>
     <span>연결 서버: <b id="conn" class="bad">연결 중…</b></span>
-    <span>허더: <b id="herdr">-</b></span>
+    <span>herdr: <b id="herdr">-</b></span>
     <span>일하는 중 <b id="c-working">0</b> · 막힘 <b id="c-blocked">0</b> · 쉬는 중 <b id="c-resting">0</b></span>
     <span id="waiting" hidden></span>
     <a href="/text">글자 확인 화면</a>
@@ -312,7 +315,7 @@ function render(s) {
   $('herdr').className = s.herdr.running ? 'ok' : 'bad';
   const problem = s.configError || s.herdr.error;
   $('off').hidden = !problem;
-  $('off').textContent = problem ? (s.configError || `허더 상태를 읽지 못했습니다: ${s.herdr.error}`) : '';
+  $('off').textContent = problem ? (s.configError || `herdr 상태를 읽지 못했습니다: ${s.herdr.error}`) : '';
   const c = s.counts || { working: 0, blocked: 0, resting: 0 };
   for (const k of ['working', 'blocked', 'resting']) $('c-' + k).textContent = c[k];
   const waiting = s.waiting || [];
@@ -326,6 +329,20 @@ let crewNow = [];
 let lastText = null;
 let pending = []; // 보냈지만 아직 칸 출력에 안 보이는 글
 
+// 이름 바꾸기: 설정 파일(crew.config.json)의 이름을 고친다. 조금 뒤 화면에 반영된다.
+async function renameCrew(c) {
+  const name = (prompt(`${c.name}의 새 이름 (1~12자)`, c.name) || '').trim();
+  if (!name || name === c.name) return;
+  showError('');
+  try {
+    const r = await fetch('/api/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ crew: c.id, name }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || '바꾸지 못했습니다.');
+  } catch (e) {
+    showError('이름을 바꾸지 못했습니다: ' + e.message);
+  }
+}
+
 function renderCrewList(crew) {
   crewNow = crew;
   const list = $('crew-list');
@@ -333,6 +350,7 @@ function renderCrewList(crew) {
   for (const c of crew) {
     const btn = document.createElement('button');
     btn.type = 'button';
+    btn.className = 'pick';
     btn.setAttribute('aria-pressed', String(c.id === selected));
     const img = document.createElement('img');
     img.src = `/images/cut/${c.sprite}_base.png`;
@@ -349,7 +367,17 @@ function renderCrewList(crew) {
     dot.textContent = c.paneId ? c.statusKo : '대기 중';
     btn.append(img, who, dot);
     btn.addEventListener('click', () => selectCrew(c.id));
-    list.append(btn);
+    const ren = document.createElement('button');
+    ren.type = 'button';
+    ren.className = 'ren';
+    ren.textContent = '✎';
+    ren.title = `${c.name} 이름 바꾸기`;
+    ren.setAttribute('aria-label', `${c.name} 이름 바꾸기`);
+    ren.addEventListener('click', () => renameCrew(c));
+    const item = document.createElement('div');
+    item.className = 'item';
+    item.append(btn, ren);
+    list.append(item);
   }
   updateChatHead();
 }
@@ -494,7 +522,7 @@ async function loadUsage() {
     row.append(left, mk('b', '', t.tokens == null ? '-' : t.tokens.toLocaleString('ko-KR')));
     tok.append(row);
   }
-  tok.append(mk('small', '', '이 PC에 남은 기록을 읽은 값입니다. 허더 밖에서 쓴 것도 합쳐집니다. Gemini·Antigravity는 읽을 수 없습니다.'));
+  tok.append(mk('small', '', '이 PC에 남은 기록을 읽은 값입니다. herdr 밖에서 쓴 것도 합쳐집니다. Gemini·Antigravity는 읽을 수 없습니다.'));
   const lim = mk('div', 'card');
   lim.append(mk('h3', '', '한도'));
   if (!data.limits.length) lim.append(mk('small', '', '한도를 물어볼 수 있는 승무원(Claude Code)이 연결되어 있지 않습니다.'));
@@ -642,7 +670,7 @@ async function loadChat() {
   const log = $('chat-log');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   log.replaceChildren();
-  if (!data.paneId) log.append(note('연결된 허더 칸이 없습니다. 허더에서 이 승무원이 맡는 에이전트 칸이 열리면 연결됩니다.'));
+  if (!data.paneId) log.append(note('연결된 herdr 칸이 없습니다. herdr에서 이 승무원이 맡는 에이전트 칸이 열리면 연결됩니다.'));
   else if (!data.text.trim()) log.append(note('아직 출력이 없습니다.'));
   for (const b of data.paneId ? toBubbles(data.text) : []) addBubble(b.who, b.text);
   for (const t of pending) addBubble('captain pending', t);
@@ -699,7 +727,7 @@ $('msg').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('chat-form').requestSubmit(); }
 });
 
-// 새 대화: 허더에 새 칸을 열고 설정에서 고른 AI(newChatAgent)를 실행해, '새 대화'를 맡은 승무원(설정의 newChat)에게 붙인다.
+// 새 대화: herdr에 새 칸을 열고 설정에서 고른 AI(newChatAgent)를 실행해, '새 대화'를 맡은 승무원(설정의 newChat)에게 붙인다.
 $('new-chat').addEventListener('click', async () => {
   const btn = $('new-chat');
   btn.disabled = true;

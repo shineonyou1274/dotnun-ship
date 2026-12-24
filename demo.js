@@ -1,5 +1,5 @@
-// 시연 모드: 허더 없이 가짜 칸 상태를 만들어 화면을 확인한다.  node server.js --demo
-// 허더에는 전혀 접속하지 않는다.
+// 시연 모드: herdr 없이 가짜 칸 상태를 만들어 화면을 확인한다.  node server.js --demo
+// herdr에는 전혀 접속하지 않는다.
 const { STATUS_KO } = require('./herdr');
 
 const AGENTS = ['claude', 'codex', 'opencode', 'agy', 'claude', 'codex'];

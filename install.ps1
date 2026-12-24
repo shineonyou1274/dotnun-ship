@@ -1,7 +1,7 @@
 ﻿# 점눈 우주선 설치 도우미 (윈도우)
 #   powershell -ExecutionPolicy Bypass -File install.ps1
 # 필요한 프로그램이 있는지 확인하고, 없으면 하나씩 물어본 뒤 설치합니다.
-# 로그인(테일스케일, AI 도구)은 대신 하지 않습니다. 방화벽과 허더 설정도 건드리지 않습니다.
+# 로그인(테일스케일, AI 도구)은 대신 하지 않습니다. 방화벽과 herdr 설정도 건드리지 않습니다.
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -29,14 +29,14 @@ if (-not (Test-Tool node)) {
   exit 1
 }
 
-# 2. 허더 (공식 설치 스크립트: https://herdr.dev)
+# 2. herdr (공식 설치 스크립트: https://herdr.dev)
 if (Test-Tool herdr) {
-  Write-Host "허더: 있음 ($(herdr --version))"
-} elseif (Confirm-Step '허더(herdr)가 없습니다. 공식 설치 스크립트(https://herdr.dev/install.ps1)를 내려받아 실행할까요?') {
+  Write-Host "herdr: 있음 ($(herdr --version))"
+} elseif (Confirm-Step 'herdr가 없습니다. 공식 설치 스크립트(https://herdr.dev/install.ps1)를 내려받아 실행할까요?') {
   Invoke-RestMethod https://herdr.dev/install.ps1 | Invoke-Expression
   Update-Path
 } else {
-  Write-Host '허더 없이도 시연 화면(npm run demo)은 볼 수 있습니다. 설치 방법: https://herdr.dev'
+  Write-Host 'herdr 없이도 시연 화면(npm run demo)은 볼 수 있습니다. 설치 방법: https://herdr.dev'
 }
 
 # 3. 테일스케일 (폰에서 볼 때만 필요)

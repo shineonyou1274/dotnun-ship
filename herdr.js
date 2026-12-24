@@ -1,4 +1,4 @@
-// 허더(herdr) 연결 모듈.
+// herdr 연결 모듈.
 // 읽기 요청 세 가지:
 //   1) CLI  `herdr session list --json`  : 세션의 소켓 경로와 실행 여부 확인
 //   2) 소켓 `session.snapshot`           : 작업 공간·탭·칸·에이전트 상태 한 번에 읽기
@@ -13,7 +13,7 @@ const { execFile } = require('child_process');
 
 const HERDR_BIN = process.env.HERDR_BIN || 'herdr';
 
-// 허더 상태값 → 기획서의 세 가지 상태
+// herdr 상태값 → 기획서의 세 가지 상태
 const STATUS_KO = {
   working: '일하는 중',
   blocked: '막힘',
@@ -38,7 +38,7 @@ async function findSession(name) {
   const out = await runCli(['session', 'list', '--json']);
   const sessions = JSON.parse(out).sessions || [];
   const s = sessions.find((x) => x.name === name);
-  if (!s) throw new Error(`허더 세션 '${name}'을(를) 찾을 수 없습니다.`);
+  if (!s) throw new Error(`herdr 세션 '${name}'을(를) 찾을 수 없습니다.`);
   return s; // { name, running, socket_path, session_dir, default }
 }
 
@@ -60,7 +60,7 @@ function request(socketPath, method, params = {}, timeoutMs = 3000) {
       conn.destroy();
       fn(v);
     };
-    const timer = setTimeout(() => finish(reject, new Error('허더 소켓 응답 시간 초과')), timeoutMs);
+    const timer = setTimeout(() => finish(reject, new Error('herdr 소켓 응답 시간 초과')), timeoutMs);
     conn.on('connect', () => conn.write(JSON.stringify({ id: 'dotnun', method, params }) + '\n'));
     conn.on('data', (d) => {
       buf += d;
@@ -75,11 +75,11 @@ function request(socketPath, method, params = {}, timeoutMs = 3000) {
       }
     });
     conn.on('error', (e) => finish(reject, e));
-    conn.on('close', () => finish(reject, new Error('허더 소켓이 응답 없이 닫혔습니다.')));
+    conn.on('close', () => finish(reject, new Error('herdr 소켓이 응답 없이 닫혔습니다.')));
   });
 }
 
-// 허더 스냅숏을 우주선 화면이 쓰기 쉬운 모양으로 정리한다.
+// herdr 스냅숏을 우주선 화면이 쓰기 쉬운 모양으로 정리한다.
 function normalize(snapshot) {
   const wsById = Object.fromEntries(snapshot.workspaces.map((w) => [w.workspace_id, w]));
   const tabById = Object.fromEntries(snapshot.tabs.map((t) => [t.tab_id, t]));
@@ -98,7 +98,7 @@ function normalize(snapshot) {
       tabLabel: (tabById[p.tab_id] || {}).label || p.tab_id,
       label: p.label || null,
       agent, // 에이전트 종류 (claude, codex …). 없으면 그냥 터미널 칸
-      agentName: (a && a.name) || null, // 허더에서 붙인 에이전트 이름
+      agentName: (a && a.name) || null, // herdr에서 붙인 에이전트 이름
       status, // idle | working | blocked | done | unknown
       statusKo: agent ? STATUS_KO[status] || status : '에이전트 없음',
       cwd: p.cwd || null,
@@ -128,7 +128,7 @@ async function readState(sessionName) {
     return { herdr: { ...base, error: e.message }, zones: [], counts: null };
   }
   if (!session.running) {
-    return { herdr: { ...base, error: '허더 서버가 꺼져 있습니다.' }, zones: [], counts: null };
+    return { herdr: { ...base, error: 'herdr 서버가 꺼져 있습니다.' }, zones: [], counts: null };
   }
   try {
     const result = await request(session.socket_path, 'session.snapshot');
@@ -141,7 +141,7 @@ async function readState(sessionName) {
 
 async function runningSocket(sessionName) {
   const session = await findSession(sessionName);
-  if (!session.running) throw new Error('허더 서버가 꺼져 있습니다.');
+  if (!session.running) throw new Error('herdr 서버가 꺼져 있습니다.');
   return session.socket_path;
 }
 
@@ -167,7 +167,7 @@ async function sendKeys(sessionName, paneId, keys) {
 
 // 쓰기('새 대화' 버튼 전용): 새 칸을 하나 열고 그 칸에서 에이전트(kind, 기본 claude)를 실행한다.
 // 기존 칸을 쪼개지 않도록, '점눈 우주선' 작업 공간의 새 탭으로 연다(없으면 그 작업 공간을 만든다).
-// 허더 화면의 초점은 옮기지 않는다.
+// herdr 화면의 초점은 옮기지 않는다.
 const SHIP_WORKSPACE = '점눈 우주선';
 async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' }) {
   const socket = await runningSocket(sessionName);
@@ -183,7 +183,7 @@ async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' })
   } catch (e) {
     // 칸은 이미 열렸다. 닫지 않고 그대로 두며, 무슨 일이 있었는지만 알린다.
     return { paneId, ready: false, problem: e.code === 'agent_not_ready'
-      ? `${kind}가 시작 화면(폴더 신뢰 확인 등)에서 기다리고 있습니다. 허더에서 그 칸을 열어 답해 주세요.`
+      ? `${kind}가 시작 화면(폴더 신뢰 확인 등)에서 기다리고 있습니다. herdr에서 그 칸을 열어 답해 주세요.`
       : `칸은 열었지만 ${kind}를 시작하지 못했습니다: ${e.message}` };
   }
 }
@@ -193,7 +193,7 @@ module.exports = { readState, readPane, sendPrompt, sendKeys, openAgentPane, STA
 // 직접 실행하면 한 번 읽어서 글자로 찍는다:  node herdr.js [세션이름]
 if (require.main === module) {
   readState(process.argv[2] || process.env.HERDR_SESSION || 'default').then((s) => {
-    console.log(`허더 세션: ${s.herdr.session} / 실행 중: ${s.herdr.running ? '예' : '아니요'}`);
+    console.log(`herdr 세션: ${s.herdr.session} / 실행 중: ${s.herdr.running ? '예' : '아니요'}`);
     if (s.herdr.error) console.log(`읽지 못한 이유: ${s.herdr.error}`);
     for (const z of s.zones) {
       console.log(`  ${z.id}  [${z.statusKo}]  ${z.agent || '-'}  ${z.workspaceLabel}/${z.tabLabel}  ${z.cwd || ''}`);
