@@ -669,12 +669,14 @@ async function loadChat() {
   lastText = key;
   const log = $('chat-log');
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const keepTop = log.scrollTop; // 위로 올려 읽는 중이면 그 자리를 지킨다
   log.replaceChildren();
   if (!data.paneId) log.append(note('연결된 터미널 칸이 없습니다. 터미널에서 이 승무원이 맡는 에이전트 칸이 열리면 연결됩니다.'));
   else if (!data.text.trim()) log.append(note('아직 출력이 없습니다.'));
   for (const b of data.paneId ? toBubbles(data.text) : []) addBubble(b.who, b.text);
   for (const t of pending) addBubble('captain pending', t);
   if (atBottom || log.dataset.crew !== id) log.scrollTop = log.scrollHeight;
+  else log.scrollTop = keepTop;
   log.dataset.crew = id;
 }
 function addBubble(cls, text) {
