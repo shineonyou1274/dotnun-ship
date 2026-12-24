@@ -634,6 +634,15 @@ function showError(text) {
   $('chat-error').textContent = text;
 }
 
+// "Worked for 3s", "Cooked for 1m 57s", "Thought for 5s" 처럼 걸린 시간만 알려 주는 줄은 대화가 아니므로 뺀다.
+const TIMING = [
+  /^[\s─]*Worked for \d/, // Codex
+  /^\s*[✻✽✶✢✳∗*·]\s+\S+ for \d+\s*[smh]/, // Claude Code
+  /^\s*[▸▶]\s*Thought for \d/, // Gemini
+  /^\s*(▣\s*)?\S+ · .+ · [\d.]+s( ·|\s*$)/, /^\s*[\d.]+ tok\/s\s*$/, // opencode
+];
+const isTiming = (line) => TIMING.some((re) => re.test(line));
+
 // 터미널 화면 맨 아래의 입력 상자와 상태 줄(모델 이름, 단축키 안내 등)은 대화가 아니므로 잘라 낸다.
 function dropFooter(lines) {
   const from = Math.max(0, lines.length - 8);
@@ -662,6 +671,7 @@ function toBubbles(text) {
   for (const line of dropFooter(text.replace(/\s+$/, '').split('\n'))) {
     // 터미널 화면의 가로줄과 빈 입력줄은 대화가 아니므로 뺀다.
     if (/^[\s─━—_=-]{6,}$/.test(line) || /^\s*[❯›>]\s*$/.test(line)) continue;
+    if (isTiming(line)) continue;
     if (/^\s*[❯›>]\s+Try "/.test(line)) continue; // 빈 입력줄에 뜨는 예시 문구
     const m = line.match(/^\s*[❯›>]\s+(\S.*)$/);
     if (m) { cur = null; push('captain', m[1]); inCaptain = true; }
@@ -704,8 +714,9 @@ async function loadChat() {
       addBubble('crewmsg', `[${when} · ${stateKo}${n.task ? ' · ' + n.task : ''}]${n.message ? '\n' + n.message : ''}`);
     }
   } else if (!data.paneId) log.append(note('연결된 터미널 칸이 없습니다. 터미널에서 이 승무원이 맡는 에이전트 칸이 열리면 연결됩니다.'));
-  else if (!data.text.trim()) log.append(note('아직 출력이 없습니다.'));
-  for (const b of data.paneId ? toBubbles(data.text) : []) addBubble(b.who, b.text);
+  const said = data.paneId ? toBubbles(data.text) : [];
+  if (data.paneId && !said.length) log.append(note('지금 화면에 남아 있는 대화가 없습니다.'));
+  for (const b of said) addBubble(b.who, b.text);
   for (const t of pending) addBubble('captain pending', t);
   if (atBottom || log.dataset.crew !== id) log.scrollTop = log.scrollHeight;
   else log.scrollTop = keepTop;

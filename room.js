@@ -12,6 +12,15 @@ const panes = new Map(); // 칸 id → { text, done, seen, last }
 
 // 칸 출력을 말풍선으로 나눈다. 입력 표시(❯ › >)로 시작하는 줄은 함장이 한 말로 본다.
 // (public/ship.html의 toBubbles와 같은 규칙)
+// "Worked for 3s", "Cooked for 1m 57s", "Thought for 5s" 처럼 걸린 시간만 알려 주는 줄은 대화가 아니므로 뺀다.
+const TIMING = [
+  /^[\s─]*Worked for \d/, // Codex
+  /^\s*[✻✽✶✢✳∗*·]\s+\S+ for \d+\s*[smh]/, // Claude Code
+  /^\s*[▸▶]\s*Thought for \d/, // Gemini
+  /^\s*(▣\s*)?\S+ · .+ · [\d.]+s( ·|\s*$)/, /^\s*[\d.]+ tok\/s\s*$/, // opencode
+];
+const isTiming = (line) => TIMING.some((re) => re.test(line));
+
 // 터미널 화면 맨 아래의 입력 상자와 상태 줄(모델 이름, 단축키 안내 등)은 대화가 아니므로 잘라 낸다.
 function dropFooter(lines) {
   const from = Math.max(0, lines.length - 8);
@@ -39,6 +48,7 @@ function toBubbles(text) {
   for (const line of dropFooter(text.replace(/\s+$/, '').split('\n'))) {
     if (/^[\s─━—_=-]{6,}$/.test(line) || /^\s*[❯›>]\s*$/.test(line)) continue;
     if (/^\s*[❯›>]\s+Try "/.test(line)) continue;
+    if (isTiming(line)) continue;
     const m = line.match(/^\s*[❯›>]\s+(\S.*)$/);
     if (m) { cur = null; push('captain', m[1]); inCaptain = true; }
     else if (inCaptain && line.trim() === '') { inCaptain = false; cur = null; }
