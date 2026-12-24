@@ -1,0 +1,196 @@
+// 허더(herdr) 연결 모듈.
+// 읽기 요청 세 가지:
+//   1) CLI  `herdr session list --json`  : 세션의 소켓 경로와 실행 여부 확인
+//   2) 소켓 `session.snapshot`           : 작업 공간·탭·칸·에이전트 상태 한 번에 읽기
+//   3) 소켓 `pane.read`                  : 칸의 최근 출력 읽기
+// 쓰기 요청은 두 곳뿐이다.
+//   - sendPrompt()     : `agent.prompt` (채팅 입력창 전용)
+//   - openAgentPane()  : `workspace.create` 또는 `tab.create`, 그리고 `agent.start` ('새 대화' 버튼 전용)
+// 칸을 닫거나 비우거나 설정을 바꾸는 요청은 이 파일에 없다.
+
+const net = require('net');
+const { execFile } = require('child_process');
+
+const HERDR_BIN = process.env.HERDR_BIN || 'herdr';
+
+// 허더 상태값 → 기획서의 세 가지 상태
+const STATUS_KO = {
+  working: '일하는 중',
+  blocked: '막힘',
+  idle: '쉬는 중',
+  done: '쉬는 중', // 일을 마치고 다음 지시를 기다리는 상태
+  unknown: '알 수 없음',
+};
+
+function runCli(args) {
+  return new Promise((resolve, reject) => {
+    execFile(HERDR_BIN, args, { windowsHide: true, timeout: 5000 }, (err, stdout, stderr) => {
+      if (err) return reject(new Error((stderr || err.message).trim()));
+      resolve(stdout);
+    });
+  });
+}
+
+// 세션 이름으로 소켓 경로와 실행 여부를 찾는다.
+async function findSession(name) {
+  // 시험용: 소켓 경로를 직접 지정하면 CLI를 거치지 않는다.
+  if (process.env.HERDR_SOCKET) return { name, running: true, socket_path: process.env.HERDR_SOCKET };
+  const out = await runCli(['session', 'list', '--json']);
+  const sessions = JSON.parse(out).sessions || [];
+  const s = sessions.find((x) => x.name === name);
+  if (!s) throw new Error(`허더 세션 '${name}'을(를) 찾을 수 없습니다.`);
+  return s; // { name, running, socket_path, session_dir, default }
+}
+
+// 윈도우에서는 소켓 경로가 이름 있는 파이프(\\.\pipe\<경로>)로 열린다.
+function connectTarget(socketPath) {
+  return process.platform === 'win32' ? '\\\\.\\pipe\\' + socketPath : socketPath;
+}
+
+// 소켓에 요청 한 줄(JSON)을 보내고 응답 한 줄을 받는다.
+function request(socketPath, method, params = {}, timeoutMs = 3000) {
+  return new Promise((resolve, reject) => {
+    const conn = net.connect(connectTarget(socketPath));
+    let buf = '';
+    let done = false;
+    const finish = (fn, v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      conn.destroy();
+      fn(v);
+    };
+    const timer = setTimeout(() => finish(reject, new Error('허더 소켓 응답 시간 초과')), timeoutMs);
+    conn.on('connect', () => conn.write(JSON.stringify({ id: 'dotnun', method, params }) + '\n'));
+    conn.on('data', (d) => {
+      buf += d;
+      const nl = buf.indexOf('\n');
+      if (nl < 0) return;
+      try {
+        const msg = JSON.parse(buf.slice(0, nl));
+        if (msg.error) finish(reject, Object.assign(new Error(`${msg.error.code}: ${msg.error.message}`), { code: msg.error.code }));
+        else finish(resolve, msg.result);
+      } catch (e) {
+        finish(reject, e);
+      }
+    });
+    conn.on('error', (e) => finish(reject, e));
+    conn.on('close', () => finish(reject, new Error('허더 소켓이 응답 없이 닫혔습니다.')));
+  });
+}
+
+// 허더 스냅숏을 우주선 화면이 쓰기 쉬운 모양으로 정리한다.
+function normalize(snapshot) {
+  const wsById = Object.fromEntries(snapshot.workspaces.map((w) => [w.workspace_id, w]));
+  const tabById = Object.fromEntries(snapshot.tabs.map((t) => [t.tab_id, t]));
+  const agentByPane = Object.fromEntries(snapshot.agents.map((a) => [a.pane_id, a]));
+
+  const zones = snapshot.panes.map((p) => {
+    const a = agentByPane[p.pane_id];
+    const agent = p.agent || (a && a.agent) || null;
+    const status = p.agent_status;
+    return {
+      id: p.pane_id,
+      workspaceId: p.workspace_id,
+      workspaceLabel: (wsById[p.workspace_id] || {}).label || p.workspace_id,
+      terminalId: p.terminal_id, // 열린 순서대로 커지는 값
+      tabId: p.tab_id,
+      tabLabel: (tabById[p.tab_id] || {}).label || p.tab_id,
+      label: p.label || null,
+      agent, // 에이전트 종류 (claude, codex …). 없으면 그냥 터미널 칸
+      agentName: (a && a.name) || null, // 허더에서 붙인 에이전트 이름
+      status, // idle | working | blocked | done | unknown
+      statusKo: agent ? STATUS_KO[status] || status : '에이전트 없음',
+      cwd: p.cwd || null,
+      title: p.terminal_title_stripped || p.title || null,
+      focused: !!p.focused,
+    };
+  });
+
+  const counts = { working: 0, blocked: 0, resting: 0, other: 0 };
+  for (const z of zones) {
+    if (!z.agent) counts.other++;
+    else if (z.status === 'working') counts.working++;
+    else if (z.status === 'blocked') counts.blocked++;
+    else if (z.status === 'idle' || z.status === 'done') counts.resting++;
+    else counts.other++;
+  }
+  return { zones, counts };
+}
+
+// 한 번 읽기: 항상 값을 돌려주고, 실패 이유는 herdr.error에 담는다.
+async function readState(sessionName) {
+  const base = { session: sessionName, running: false, version: null, error: null };
+  let session;
+  try {
+    session = await findSession(sessionName);
+  } catch (e) {
+    return { herdr: { ...base, error: e.message }, zones: [], counts: null };
+  }
+  if (!session.running) {
+    return { herdr: { ...base, error: '허더 서버가 꺼져 있습니다.' }, zones: [], counts: null };
+  }
+  try {
+    const result = await request(session.socket_path, 'session.snapshot');
+    const snap = result.snapshot;
+    return { herdr: { ...base, running: true, version: snap.version }, ...normalize(snap) };
+  } catch (e) {
+    return { herdr: { ...base, error: e.message }, zones: [], counts: null };
+  }
+}
+
+async function runningSocket(sessionName) {
+  const session = await findSession(sessionName);
+  if (!session.running) throw new Error('허더 서버가 꺼져 있습니다.');
+  return session.socket_path;
+}
+
+// 읽기: 칸의 최근 출력(글자만).
+async function readPane(sessionName, paneId, lines = 200) {
+  const socket = await runningSocket(sessionName);
+  const result = await request(socket, 'pane.read', { pane_id: paneId, source: 'recent_unwrapped', lines });
+  return result.read.text;
+}
+
+// 쓰기(이 모듈에서 유일): 칸의 에이전트에게 글을 보내고 엔터를 누른다.
+async function sendPrompt(sessionName, paneId, text) {
+  const socket = await runningSocket(sessionName);
+  await request(socket, 'agent.prompt', { target: paneId, text }, 10000);
+}
+
+// 쓰기('새 대화' 버튼 전용): 새 칸을 하나 열고 그 칸에서 에이전트(kind, 기본 claude)를 실행한다.
+// 기존 칸을 쪼개지 않도록, '점눈 우주선' 작업 공간의 새 탭으로 연다(없으면 그 작업 공간을 만든다).
+// 허더 화면의 초점은 옮기지 않는다.
+const SHIP_WORKSPACE = '점눈 우주선';
+async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' }) {
+  const socket = await runningSocket(sessionName);
+  const snap = (await request(socket, 'session.snapshot')).snapshot;
+  const home = snap.workspaces.find((w) => w.label === SHIP_WORKSPACE);
+  const created = home
+    ? await request(socket, 'tab.create', { workspace_id: home.workspace_id, cwd, label, focus: false })
+    : await request(socket, 'workspace.create', { label: SHIP_WORKSPACE, cwd, focus: false });
+  const paneId = created.root_pane.pane_id;
+  try {
+    await request(socket, 'agent.start', { name, kind, pane_id: paneId, timeout_ms: 30000 }, 40000);
+    return { paneId, ready: true };
+  } catch (e) {
+    // 칸은 이미 열렸다. 닫지 않고 그대로 두며, 무슨 일이 있었는지만 알린다.
+    return { paneId, ready: false, problem: e.code === 'agent_not_ready'
+      ? `${kind}가 시작 화면(폴더 신뢰 확인 등)에서 기다리고 있습니다. 허더에서 그 칸을 열어 답해 주세요.`
+      : `칸은 열었지만 ${kind}를 시작하지 못했습니다: ${e.message}` };
+  }
+}
+
+module.exports = { readState, readPane, sendPrompt, openAgentPane, STATUS_KO, SHIP_WORKSPACE };
+
+// 직접 실행하면 한 번 읽어서 글자로 찍는다:  node herdr.js [세션이름]
+if (require.main === module) {
+  readState(process.argv[2] || process.env.HERDR_SESSION || 'default').then((s) => {
+    console.log(`허더 세션: ${s.herdr.session} / 실행 중: ${s.herdr.running ? '예' : '아니요'}`);
+    if (s.herdr.error) console.log(`읽지 못한 이유: ${s.herdr.error}`);
+    for (const z of s.zones) {
+      console.log(`  ${z.id}  [${z.statusKo}]  ${z.agent || '-'}  ${z.workspaceLabel}/${z.tabLabel}  ${z.cwd || ''}`);
+    }
+    if (s.counts) console.log(`합계: 일하는 중 ${s.counts.working}, 막힘 ${s.counts.blocked}, 쉬는 중 ${s.counts.resting}, 그 밖 ${s.counts.other}`);
+  });
+}

@@ -1,0 +1,6 @@
+node_modules/
+newchat-panes.json
+*.log
+# 원본 그림(화면에는 ship.png 와 images/cut 만 쓰인다)
+images/*.png
+!images/ship.png

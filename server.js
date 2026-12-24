@@ -1,0 +1,253 @@
+// 점눈 우주선 연결 서버
+// 허더 상태를 주기적으로 읽고, 바뀔 때마다 웹소켓으로 내보낸다.
+// 허더에 쓰는 일은 채팅 입력창(/api/send)과 '새 대화' 버튼(/api/new-chat) 둘뿐이고, 나머지는 모두 읽기다.
+//
+//   node server.js          실제 허더 읽기
+//   node server.js --demo   허더 없이 가짜 상태로 화면만 확인
+//   node server.js --tailscale   이 PC와, 테일스케일로 이어진 내 기기에서만 접속 허용
+//   환경 변수: PORT(기본 4317), HOST(기본 127.0.0.1, 쉼표로 여러 개), HERDR_SESSION(기본 default), POLL_MS(기본 700)
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+const DEMO = process.argv.includes('--demo');
+const { readState, readPane, sendPrompt, openAgentPane } = DEMO ? require('./demo') : require('./herdr');
+const crew = require('./crew');
+
+const PORT = Number(process.env.PORT || 4317);
+const TAILSCALE = process.argv.includes('--tailscale');
+// 서버가 요청을 받는 주소 목록. 0.0.0.0(모든 주소)은 쓰지 않는다.
+const HOSTS = (process.env.HOST || '127.0.0.1').split(',').map((h) => h.trim()).filter(Boolean);
+const SESSION = process.env.HERDR_SESSION || 'default';
+const POLL_MS = Number(process.env.POLL_MS || 700);
+
+// 접속을 허용할 주소(Host). 다른 기기에서 보려면 ALLOW_HOSTS에 쉼표로 추가한다.
+const ALLOW_HOSTS = new Set(['127.0.0.1', 'localhost', ...(process.env.ALLOW_HOSTS || '').split(',').map((h) => h.trim()).filter(Boolean)]);
+const MAX_TEXT = 4000;
+
+// --tailscale: 이 PC의 테일스케일 주소를 알아내 그 주소에서도 받는다.
+// 테일스케일 주소(100.x.x.x)에만 묶으므로 같은 와이파이의 기기나 공용 인터넷에서는 닿지 않는다.
+function addTailscale() {
+  const { execFileSync } = require('child_process');
+  const bins = [process.env.TAILSCALE_BIN, 'tailscale', 'C:\\Program Files\\Tailscale\\tailscale.exe', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'].filter(Boolean);
+  for (const bin of bins) {
+    try {
+      const st = JSON.parse(execFileSync(bin, ['status', '--json'], { windowsHide: true, timeout: 5000, encoding: 'utf8' }));
+      const ip = (st.Self.TailscaleIPs || []).find((a) => /^100\.\d+\.\d+\.\d+$/.test(a));
+      if (st.BackendState !== 'Running' || !ip) throw new Error('테일스케일이 연결되어 있지 않습니다.');
+      HOSTS.push(ip);
+      ALLOW_HOSTS.add(ip);
+      const name = String(st.Self.DNSName || '').replace(/\.$/, '');
+      if (name) ALLOW_HOSTS.add(name);
+      return { ip, name };
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+  }
+  throw new Error('tailscale 프로그램을 찾지 못했습니다.');
+}
+let tailnet = null;
+if (TAILSCALE) {
+  try {
+    tailnet = addTailscale();
+  } catch (e) {
+    console.error(`테일스케일 주소를 열지 못했습니다: ${e.message}`);
+    process.exit(1);
+  }
+}
+
+let current = null; // 마지막으로 읽은 상태
+let currentKey = '';
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.json': 'application/json; charset=utf-8' };
+const PAGES = { '/': 'public/ship.html', '/text': 'public/text.html' };
+
+function sendFile(res, file) {
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('없는 주소입니다.');
+    }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(data);
+  });
+}
+
+// 이 화면은 터미널 출력을 보여 주고 글도 보내므로, 다른 웹사이트가 몰래 요청하지 못하게 막는다.
+function trusted(req) {
+  const host = String(req.headers.host || '').replace(/:\d+$/, '');
+  if (!ALLOW_HOSTS.has(host)) return false;
+  const origin = req.headers.origin;
+  if (!origin) return req.method === 'GET'; // 주소창으로 직접 연 경우
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+function json(res, code, body) {
+  res.writeHead(code, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c) => {
+      data += c;
+      if (data.length > 64 * 1024) reject(new Error('요청이 너무 큽니다.'));
+    });
+    req.on('end', () => resolve(data));
+    req.on('error', reject);
+  });
+}
+
+function explain(e) {
+  if (e.code === 'agent_blocked')
+    return '승무원이 승인·질문 화면에서 기다리고 있어 글을 보낼 수 없습니다. 허더에서 직접 답해 주세요.';
+  if (e.code === 'agent_not_found' || e.code === 'pane_not_found') return '그 칸에 에이전트가 없습니다.';
+  return e.message;
+}
+
+// 채팅: 승무원에게 연결된 칸의 최근 출력 읽기 / 글 보내기
+async function handleApi(req, res, url, query) {
+  if (url === '/api/chat' && req.method === 'GET') {
+    const paneId = crew.paneOf(query.get('crew'));
+    if (!paneId) return json(res, 200, { paneId: null, text: '' });
+    try {
+      return json(res, 200, { paneId, text: await readPane(SESSION, paneId) });
+    } catch (e) {
+      return json(res, 502, { error: explain(e) });
+    }
+  }
+  if (url === '/api/send' && req.method === 'POST') {
+    if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { error: '요청을 읽지 못했습니다.' });
+    }
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!text) return json(res, 400, { error: '보낼 글이 비어 있습니다.' });
+    if (text.length > MAX_TEXT) return json(res, 400, { error: `글이 너무 깁니다 (최대 ${MAX_TEXT}자).` });
+    const paneId = crew.paneOf(body.crew);
+    if (!paneId) return json(res, 409, { error: '이 승무원에게 연결된 칸이 없습니다.' });
+    try {
+      await sendPrompt(SESSION, paneId, text); // 허더에 쓰는 유일한 곳
+      console.log(new Date().toLocaleTimeString('ko-KR'), `보냄 → ${body.crew} (${paneId}): ${text.slice(0, 60)}`);
+      return json(res, 200, { ok: true, paneId });
+    } catch (e) {
+      return json(res, 502, { error: explain(e) });
+    }
+  }
+  if (url === '/api/new-chat' && req.method === 'POST') {
+    if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
+    if (opening) return json(res, 409, { error: '새 대화를 여는 중입니다. 잠시만 기다려 주세요.' });
+    const member = crew.newChatMember();
+    if (!member) return json(res, 409, { error: "crew.config.json에 '새 대화'를 맡을 승무원(newChat)이 없습니다." });
+    if (crew.paneOf(member.id)) return json(res, 409, { error: `${member.name}은(는) 이미 칸 ${crew.paneOf(member.id)}에 연결되어 있습니다. 그 칸이 닫혀야 새 대화를 열 수 있습니다.` });
+    opening = true;
+    try {
+      const name = `ship-${Date.now().toString(36)}`; // 허더 안에서 겹치지 않는 에이전트 이름
+      const opened = await openAgentPane(SESSION, { cwd: crew.newChatCwd(), label: member.name, name, kind: crew.newChatAgent() });
+      crew.reserve(opened.paneId, member.id);
+      console.log(new Date().toLocaleTimeString('ko-KR'), `새 대화 → ${member.id} (${opened.paneId})${opened.ready ? '' : ' / ' + opened.problem}`);
+      return json(res, 200, { ok: true, crew: member.id, crewName: member.name, ...opened });
+    } catch (e) {
+      return json(res, 502, { error: explain(e) });
+    } finally {
+      opening = false;
+    }
+  }
+  json(res, 404, { error: '없는 주소입니다.' });
+}
+let opening = false;
+
+function handle(req, res) {
+  if (!trusted(req)) return json(res, 403, { error: '허용되지 않은 접속입니다.' });
+  const [rawPath, rawQuery] = req.url.split('?');
+  const url = decodeURIComponent(rawPath);
+  if (url.startsWith('/api/')) return handleApi(req, res, url, new URLSearchParams(rawQuery || ''));
+  if (req.method !== 'GET') return json(res, 405, { error: '허용되지 않은 요청입니다.' });
+  if (PAGES[url]) return sendFile(res, path.join(__dirname, PAGES[url]));
+  if (url === '/state') return json(res, 200, current);
+  // 그림은 images 폴더 안의 png만 내보낸다.
+  if (/^\/images\/[\w\-/]+\.png$/.test(url)) return sendFile(res, path.join(__dirname, url));
+  json(res, 404, { error: '없는 주소입니다.' });
+}
+
+const wss = new WebSocketServer({ noServer: true });
+function upgrade(req, socket, head) {
+  if (req.url.split('?')[0] !== '/ws' || !trusted(req)) return socket.destroy();
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+}
+
+function send(ws, msg) {
+  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+}
+function broadcast(msg) {
+  for (const ws of wss.clients) send(ws, msg);
+}
+
+wss.on('connection', (ws) => {
+  if (current) send(ws, { type: 'state', at: Date.now(), ...current, changes: [] });
+});
+
+// 이전 상태와 비교해 무엇이 바뀌었는지 뽑는다.
+function diff(prev, next) {
+  const changes = [];
+  const before = new Map((prev ? prev.zones : []).map((z) => [z.id, z]));
+  for (const z of next.zones) {
+    const old = before.get(z.id);
+    if (!old) changes.push({ kind: 'opened', id: z.id, to: z.statusKo });
+    else if (old.status !== z.status || old.agent !== z.agent)
+      changes.push({ kind: 'status', id: z.id, agent: z.agent, from: old.statusKo, to: z.statusKo });
+    before.delete(z.id);
+  }
+  for (const id of before.keys()) changes.push({ kind: 'closed', id });
+  if (prev && prev.herdr.running !== next.herdr.running)
+    changes.push({ kind: 'herdr', to: next.herdr.running ? '허더 켜짐' : '허더 꺼짐' });
+  return changes;
+}
+
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    const read = await readState(SESSION);
+    const next = { ...read, ...crew.update(read) };
+    const key = JSON.stringify(next);
+    if (key !== currentKey) {
+      const changes = diff(current, next);
+      current = next;
+      currentKey = key;
+      broadcast({ type: 'state', at: Date.now(), ...next, changes });
+      for (const c of changes) console.log(new Date().toLocaleTimeString('ko-KR'), JSON.stringify(c));
+    }
+  } finally {
+    polling = false;
+  }
+}
+
+// 주소마다 따로 듣는다 (예: 127.0.0.1 과 테일스케일 주소).
+let ready = 0;
+for (const host of HOSTS) {
+  const server = http.createServer(handle);
+  server.on('upgrade', upgrade);
+  server.on('error', (e) => {
+    console.error(`${host}:${PORT} 에서 서버를 열지 못했습니다: ${e.message}`);
+    process.exit(1);
+  });
+  server.listen(PORT, host, () => {
+    console.log(`점눈 우주선: http://${host}:${PORT}`);
+    if (++ready < HOSTS.length) return;
+    if (tailnet && tailnet.name) console.log(`폰에서는 이 주소도 됩니다: http://${tailnet.name}:${PORT}`);
+    console.log(`(${DEMO ? '시연 모드: 허더에 접속하지 않음' : `허더 세션: ${SESSION}`}, ${POLL_MS}ms마다 읽기)`);
+    poll();
+    setInterval(poll, POLL_MS);
+  });
+}

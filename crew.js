@@ -1,0 +1,178 @@
+// 허더 칸을 승무원에게 연결하고, 끝난 일을 화물칸 상자로 쌓는다.
+// 허더에는 아무것도 보내지 않는다. 읽어 온 상태만 가지고 계산한다.
+//
+// 연결 규칙 (crew.config.json):
+//   - agents가 있는 승무원: 그 종류의 에이전트가 도는 칸 가운데 먼저 열린 칸 하나
+//   - newChat이 true인 승무원: '새 대화' 버튼으로 연 칸 가운데 먼저 열린 칸 하나
+//     (버튼으로 연 칸의 id는 newchat-panes.json에 적어 두어, 서버를 다시 켜도 기억한다)
+//   - 짝이 없거나 자리가 찬 칸은 '못 태운 칸'으로 남는다
+
+const fs = require('fs');
+const path = require('path');
+
+const CONFIG_PATH = path.join(__dirname, 'crew.config.json');
+const MAX_BOXES = 200;
+
+// 설정의 color → 그림 파일 이름 앞부분 (images/cut/<이름>_working.png …)
+const SPRITES = { 분홍: 'pink', 초록: 'jini', 파랑: 'blue', 노랑: 'yellow', 연보라: 'jemini' };
+const ROOMS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight', 'bridge'];
+
+let config = { crew: [] };
+let configMtime = 0;
+let configError = null;
+
+// 설정 파일이 바뀌었으면 다시 읽는다. 잘못 고쳐도 서버가 죽지 않게 이전 값을 유지한다.
+function loadConfig() {
+  try {
+    const mtime = fs.statSync(CONFIG_PATH).mtimeMs;
+    if (mtime === configMtime) return;
+    configMtime = mtime;
+    const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    if (!Array.isArray(parsed.crew)) throw new Error('crew 목록이 없습니다.');
+    const ids = new Set();
+    for (const c of parsed.crew) {
+      if (!c.id || ids.has(c.id)) throw new Error(`id가 없거나 겹칩니다: ${c.id}`);
+      ids.add(c.id);
+      if (!SPRITES[c.color]) throw new Error(`${c.id}의 color는 ${Object.keys(SPRITES).join('·')} 중 하나여야 합니다.`);
+      if (!ROOMS.includes(c.room)) throw new Error(`${c.id}의 room은 ${ROOMS.join('·')} 중 하나여야 합니다.`);
+      if (!c.newChat && !(Array.isArray(c.agents) && c.agents.length)) throw new Error(`${c.id}에 agents 또는 newChat이 필요합니다.`);
+    }
+    if (parsed.newChatAgent != null && !/^[a-z][a-z0-9_-]{0,31}$/.test(parsed.newChatAgent)) throw new Error('newChatAgent는 claude, codex처럼 영문 소문자 이름이어야 합니다.');
+    config = parsed;
+    configError = null;
+  } catch (e) {
+    configError = `crew.config.json을 읽지 못했습니다: ${e.message}`;
+  }
+}
+
+const POSE = { working: 'working', blocked: 'blocked', idle: 'resting', done: 'resting' };
+
+const assigned = new Map(); // 칸 id → 승무원 id (칸이 닫히거나 짝이 안 맞게 될 때까지 유지)
+const reserved = new Set(); // '새 대화'로 방금 연 칸: 에이전트가 감지되기 전에도 연결을 유지한다
+const lastStatus = new Map(); // 칸 id → 직전 상태
+const boxes = []; // 화물칸 상자 (서버를 끄면 비워진다)
+let boxSeq = 0;
+
+// '새 대화' 버튼으로 연 칸 id 목록. 허더가 아니라 이 폴더의 파일에만 적는다.
+const NEWCHAT_PATH = path.join(__dirname, 'newchat-panes.json');
+let newChatPanes = new Set();
+try {
+  newChatPanes = new Set(JSON.parse(fs.readFileSync(NEWCHAT_PATH, 'utf8')));
+} catch {
+  // 파일이 없으면 빈 목록으로 시작한다.
+}
+function saveNewChatPanes() {
+  fs.writeFileSync(NEWCHAT_PATH, JSON.stringify([...newChatPanes]));
+}
+
+const isNewChatPane = (z) => newChatPanes.has(z.id);
+
+// 이 칸이 이 승무원의 짝인가
+function matches(member, z) {
+  if (member.newChat) return isNewChatPane(z);
+  return !isNewChatPane(z) && member.agents.includes(z.agent);
+}
+
+function update(state) {
+  loadConfig();
+  for (const z of state.zones) if (z.agent) reserved.delete(z.id);
+  for (const id of reserved) if (!state.zones.some((z) => z.id === id)) reserved.delete(id);
+  if (state.herdr.running) {
+    // 닫힌 칸은 목록에서 지운다.
+    const gone = [...newChatPanes].filter((id) => !reserved.has(id) && !state.zones.some((z) => z.id === id));
+    if (gone.length) {
+      for (const id of gone) newChatPanes.delete(id);
+      saveNewChatPanes();
+    }
+  }
+
+  // 에이전트가 있는 칸(과 방금 연 칸)을 먼저 열린 순서로 본다. 터미널 id가 열린 순서대로 커진다.
+  const agentZones = state.zones
+    .filter((z) => z.agent || reserved.has(z.id))
+    .sort((a, b) => String(a.terminalId).localeCompare(String(b.terminalId)));
+  const zoneById = new Map(agentZones.map((z) => [z.id, z]));
+  const memberById = new Map(config.crew.map((c) => [c.id, c]));
+
+  // 닫힌 칸, 짝이 안 맞게 된 연결을 푼다.
+  for (const [paneId, crewId] of assigned) {
+    const z = zoneById.get(paneId);
+    const member = memberById.get(crewId);
+    if (!z || !member || !matches(member, z)) assigned.delete(paneId);
+  }
+  for (const paneId of lastStatus.keys()) if (!zoneById.has(paneId)) lastStatus.delete(paneId);
+
+  // 빈 승무원에게 짝이 맞는 칸 가운데 먼저 열린 칸을 붙인다.
+  for (const member of config.crew) {
+    if ([...assigned.values()].includes(member.id)) continue;
+    const z = agentZones.find((x) => !assigned.has(x.id) && matches(member, x));
+    if (z) assigned.set(z.id, member.id);
+  }
+  const waiting = agentZones.filter((z) => !assigned.has(z.id)).map((z) => `${z.id} (${z.agent})`);
+
+  // 일하던 칸이 쉬는 상태로 바뀌면 일이 끝난 것으로 보고 상자를 하나 쌓는다.
+  const byCrew = new Map();
+  for (const z of agentZones) {
+    const member = memberById.get(assigned.get(z.id));
+    const before = lastStatus.get(z.id);
+    if (member && before === 'working' && (z.status === 'idle' || z.status === 'done')) {
+      boxes.push({ n: ++boxSeq, crewId: member.id, crewName: member.name, sprite: SPRITES[member.color], paneId: z.id, at: Date.now() });
+      if (boxes.length > MAX_BOXES) boxes.shift();
+    }
+    lastStatus.set(z.id, z.status);
+    if (member) byCrew.set(member.id, z);
+  }
+
+  const crew = config.crew.map((c) => {
+    const z = byCrew.get(c.id);
+    return {
+      id: c.id,
+      name: c.name,
+      room: c.room,
+      sprite: SPRITES[c.color],
+      agentLabel: c.agentLabel || (c.agents || []).join('/') || '새 대화',
+      newChat: !!c.newChat,
+      paneId: z ? z.id : null,
+      agent: z ? z.agent || 'claude' : null,
+      status: z ? z.status : null,
+      statusKo: !z ? '연결된 칸 없음' : z.agent ? z.statusKo : '여는 중',
+      pose: z && z.agent ? POSE[z.status] || 'base' : 'base',
+      cwd: z ? z.cwd : null,
+    };
+  });
+
+  return { crew, waiting, cargo: { total: boxSeq, boxes: boxes.slice(-24) }, configError };
+}
+
+// 승무원에게 지금 연결된 칸 id (없으면 null)
+function paneOf(crewId) {
+  for (const [paneId, id] of assigned) if (id === crewId) return paneId;
+  return null;
+}
+
+// '새 대화' 버튼이 맡길 승무원 (설정에서 newChat이 true인 첫 승무원, 없으면 null)
+function newChatMember() {
+  loadConfig();
+  return config.crew.find((c) => c.newChat) || null;
+}
+
+// '새 대화'로 연 칸을 승무원에게 미리 붙여 둔다.
+function reserve(paneId, crewId) {
+  assigned.set(paneId, crewId);
+  reserved.add(paneId);
+  newChatPanes.add(paneId);
+  saveNewChatPanes();
+}
+
+// 새 대화를 열 작업 폴더 (설정 파일의 newChatCwd, 비어 있으면 사용자 홈 폴더)
+function newChatCwd() {
+  loadConfig();
+  return config.newChatCwd || require('os').homedir();
+}
+
+// '새 대화' 버튼이 실행할 에이전트 종류 (설정 파일의 newChatAgent, 비어 있으면 claude)
+function newChatAgent() {
+  loadConfig();
+  return config.newChatAgent || 'claude';
+}
+
+module.exports = { update, paneOf, newChatMember, reserve, newChatCwd, newChatAgent };

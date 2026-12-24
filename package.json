@@ -1,0 +1,19 @@
+{
+  "name": "dotnun-ship",
+  "version": "0.1.0",
+  "description": "점눈 우주선: 허더(herdr)의 AI 에이전트 칸을 우주선 승무원으로 보여 주는 화면",
+  "main": "server.js",
+  "scripts": {
+    "setup": "node setup.js",
+    "start": "node server.js",
+    "start:phone": "node server.js --tailscale",
+    "demo": "node server.js --demo",
+    "probe": "node herdr.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
