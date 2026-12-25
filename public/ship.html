@@ -90,7 +90,7 @@
   /* 채팅 */
   #chat { width: 360px; flex: none; display: flex; flex-direction: column; background: #f7f1e6; color: #3d2f22;
           border-left: 2px solid #c9a24a; min-height: 0; }
-  #new-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #dccfb8; }
+  #new-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #dccfb8; }
   #new-chat { padding: 6px 14px; border-radius: 8px; border: 1px solid #3a5fae; background: #fff; color: #2f4f96;
               font: inherit; font-weight: bold; cursor: pointer; white-space: nowrap; }
   #new-chat:disabled { opacity: .5; cursor: not-allowed; }
@@ -122,7 +122,7 @@
   #list-toggle { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
                  font: inherit; cursor: pointer; white-space: nowrap; }
   #list-toggle:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
-  #crew-list { display: flex; flex-direction: column; border-bottom: 1px solid #dccfb8; flex: none; overflow-y: auto; }
+  #crew-list { display: flex; flex-direction: column; border-bottom: 1px solid #dccfb8; flex: none; max-height: 40%; overflow-y: auto; }
   #crew-list[hidden] { display: none; }
   #crew-list .item { display: flex; border-bottom: 1px solid #ebe1cf; }
   #crew-list button { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 0;
@@ -176,10 +176,9 @@
     footer { min-height: 0; padding: 3px 8px; font-size: 11px; gap: 2px 10px; }
     footer a { display: none; }
     #chat { width: auto; flex: 1; border-left: 0; border-top: 2px solid #c9a24a; }
-    #new-row { padding: 6px 8px; gap: 5px; flex-wrap: wrap; }
+    #new-row { padding: 6px 8px; gap: 5px; }
     #new-chat, #room-btn, #usage-btn, #list-toggle { padding: 6px 9px; }
     #new-proj, #new-kind { max-width: 96px; }
-    #crew-list { max-height: 40%; }
     #chat-head { padding: 5px 10px; font-size: 13px; }
     #chat-log { padding: 8px; }
     #msg { height: 44px; font-size: 16px; }
@@ -771,20 +770,27 @@ setInterval(async () => {
 $('chat-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = $('msg').value.trim();
-  if (!text || !selected) return;
+  const to = selected; // 보내는 동안 다른 승무원을 골라도 받는 이는 그대로다
+  if (!text || !to || $('send').disabled) return;
   $('send').disabled = true;
+  $('msg').value = '';
   showError('');
   try {
     const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                         body: JSON.stringify({ crew: selected, text }) });
+                                         body: JSON.stringify({ crew: to, text }) });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '보내지 못했습니다.');
-    $('msg').value = '';
-    pending.push(text);
-    lastText = null;
-    loadChat();
+    if (selected === to) {
+      pending.push(text);
+      lastText = null;
+      loadChat();
+    }
   } catch (err) {
-    showError('보내지 못했습니다: ' + err.message);
+    // 못 보낸 글은 돌려준다. 그 사이 다른 승무원을 골랐거나 새 글을 쓰고 있으면 덮어쓰지 않고 알림에 보여 준다.
+    const back = selected === to && !$('msg').value;
+    if (back) $('msg').value = text;
+    const who = crewNow.find((x) => x.id === to);
+    showError((selected === to ? '' : `${who ? who.name : to}에게 `) + '보내지 못했습니다: ' + err.message + (back ? '' : `\n못 보낸 글: ${text}`));
   } finally {
     updateChatHead();
     // 폰에서는 보낸 뒤 자판을 내린다(대화가 가려지지 않게). PC에서는 이어서 칠 수 있게 입력창에 둔다.

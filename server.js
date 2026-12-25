@@ -74,7 +74,9 @@ function sendFile(res, file) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('없는 주소입니다.');
     }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    // 다른 웹페이지가 이 화면을 안에 끼워 넣고 버튼을 누르게 하지 못하게 한다.
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache',
+                         'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" });
     res.end(data);
   });
 }
@@ -100,6 +102,7 @@ function json(res, code, body) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
+    req.setEncoding('utf8'); // 한글이 나뉘어 도착해도 깨지지 않게
     req.on('data', (c) => {
       data += c;
       if (data.length > 64 * 1024) reject(new Error('요청이 너무 큽니다.'));
@@ -107,6 +110,12 @@ function readBody(req) {
     req.on('end', () => resolve(data));
     req.on('error', reject);
   });
+}
+
+async function readObject(req) {
+  const body = JSON.parse(await readBody(req));
+  if (!body || typeof body !== 'object') throw new Error('형식이 맞지 않습니다.');
+  return body;
 }
 
 function explain(e) {
@@ -134,7 +143,7 @@ async function handleApi(req, res, url, query) {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
     let body;
     try {
-      body = JSON.parse(await readBody(req));
+      body = await readObject(req);
     } catch {
       return json(res, 400, { error: '요청을 읽지 못했습니다.' });
     }
@@ -198,7 +207,7 @@ async function handleApi(req, res, url, query) {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
     let body;
     try {
-      body = JSON.parse(await readBody(req));
+      body = await readObject(req);
     } catch {
       return json(res, 400, { error: '요청을 읽지 못했습니다.' });
     }
@@ -223,7 +232,7 @@ async function handleApi(req, res, url, query) {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
     let body;
     try {
-      body = JSON.parse(await readBody(req));
+      body = await readObject(req);
     } catch {
       return json(res, 400, { error: '요청을 읽지 못했습니다.' });
     }
@@ -313,8 +322,17 @@ async function collect() {
 function handle(req, res) {
   if (!trusted(req)) return json(res, 403, { error: '허용되지 않은 접속입니다.' });
   const [rawPath, rawQuery] = req.url.split('?');
-  const url = decodeURIComponent(rawPath);
-  if (url.startsWith('/api/')) return handleApi(req, res, url, new URLSearchParams(rawQuery || ''));
+  let url;
+  try {
+    url = decodeURIComponent(rawPath);
+  } catch {
+    return json(res, 400, { error: '잘못된 주소입니다.' });
+  }
+  if (url.startsWith('/api/'))
+    return handleApi(req, res, url, new URLSearchParams(rawQuery || '')).catch((e) => {
+      console.error(`요청 처리 실패 ${url}: ${e.message}`);
+      if (!res.headersSent) json(res, 500, { error: '서버에서 처리하지 못했습니다.' });
+    });
   if (req.method !== 'GET') return json(res, 405, { error: '허용되지 않은 요청입니다.' });
   if (PAGES[url]) return sendFile(res, path.join(__dirname, PAGES[url]));
   if (url === '/state') return json(res, 200, current);
@@ -337,6 +355,7 @@ function broadcast(msg) {
 }
 
 wss.on('connection', (ws) => {
+  ws.on('error', () => {}); // 잘못된 데이터가 오면 그 연결만 끊긴다
   if (current) send(ws, { type: 'state', at: Date.now(), ...current, changes: [] });
 });
 
@@ -372,6 +391,8 @@ async function poll() {
       broadcast({ type: 'state', at: Date.now(), ...next, changes });
       for (const c of changes) console.log(new Date().toLocaleTimeString('ko-KR'), JSON.stringify(c));
     }
+  } catch (e) {
+    console.error(`상태를 읽지 못했습니다: ${e.message}`);
   } finally {
     polling = false;
   }

@@ -51,6 +51,7 @@ function connectTarget(socketPath) {
 function request(socketPath, method, params = {}, timeoutMs = 3000) {
   return new Promise((resolve, reject) => {
     const conn = net.connect(connectTarget(socketPath));
+    conn.setEncoding('utf8'); // 한글이 나뉘어 도착해도 깨지지 않게
     let buf = '';
     let done = false;
     const finish = (fn, v) => {

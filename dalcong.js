@@ -83,7 +83,7 @@ function start(crew) {
   const seats = () => crew.externalIds().filter((id) => tokenOf(id));
   if (!seats().length) return null; // 쓰지 않는 사람에게는 포트를 열지 않는다
 
-  // 틀린 토큰이 잇달아 오면 잠시 모두 막는다.
+  // 틀린 토큰이 잇달아 오면 틀린 요청만 잠시 막는다. (맞는 토큰은 막지 않는다. 터널로 오는 요청은 모두 같은 주소로 보여 사람별로 가릴 수 없다)
   let fails = [];
   const tooMany = () => {
     const now = Date.now();
@@ -93,13 +93,13 @@ function start(crew) {
 
   const server = http.createServer((req, res) => {
     const url = req.url.split('?')[0];
-    if (tooMany()) return json(res, 429, { ok: false, error: 'too many failed attempts' });
     // 어느 자리의 주소인지 먼저 가린 뒤, 그 자리의 토큰과 맞는지 본다. (남의 토큰으로는 다른 자리를 못 바꾼다)
     const path = /^\/api\/(?:crew\/([a-z][a-z0-9_]{0,31})|(dalcong))\/(health|status)$/.exec(url);
     const id = path ? path[1] || path[2] : null;
     const token = id && crew.externalIds().includes(id) ? tokenOf(id) : '';
     const m = /^Bearer\s+(\S+)\s*$/.exec(req.headers.authorization || '');
     if (!m || !token || !sameToken(m[1], token)) {
+      if (tooMany()) return json(res, 429, { ok: false, error: 'too many failed attempts' });
       fails.push(Date.now());
       return json(res, 401, { ok: false, error: 'unauthorized' });
     }
@@ -109,9 +109,14 @@ function start(crew) {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { ok: false, error: 'Content-Type: application/json 이 필요합니다.' });
     let data = '';
     let over = false;
+    req.setEncoding('utf8'); // 한글이 나뉘어 도착해도 깨지지 않게
     req.on('data', (c) => {
+      if (over) return; // 넘친 뒤에는 쌓지 않고 버린다
       data += c;
-      if (data.length > 8 * 1024) over = true;
+      if (data.length > 8 * 1024) {
+        over = true;
+        data = '';
+      }
     });
     req.on('end', () => {
       if (over) return json(res, 413, { ok: false, error: '요청이 너무 큽니다.' });
