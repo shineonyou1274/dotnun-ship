@@ -53,7 +53,7 @@ async function main() {
 
   let config;
   try {
-    config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, ''));
   } catch (e) {
     console.error(`\ncrew.config.json을 읽지 못했습니다: ${e.message}`);
     process.exit(1);

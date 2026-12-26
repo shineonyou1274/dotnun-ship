@@ -22,13 +22,15 @@ let config = { crew: [] };
 let configMtime = 0;
 let configError = null;
 
+// 메모장이 파일 맨 앞에 붙이는 표시(BOM)는 떼고 읽는다.
+const readConfigFile = () => fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, '');
+
 // 설정 파일이 바뀌었으면 다시 읽는다. 잘못 고쳐도 서버가 죽지 않게 이전 값을 유지한다.
 function loadConfig() {
   try {
     const mtime = fs.statSync(CONFIG_PATH).mtimeMs;
     if (mtime === configMtime) return;
-    configMtime = mtime;
-    const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    const parsed = JSON.parse(readConfigFile());
     if (!Array.isArray(parsed.crew)) throw new Error('crew 목록이 없습니다.');
     const ids = new Set();
     for (const c of parsed.crew) {
@@ -46,6 +48,7 @@ function loadConfig() {
         if (!p || typeof p.name !== 'string' || !p.name || typeof p.path !== 'string' || !p.path) throw new Error('projects의 각 항목에는 name과 path가 필요합니다.');
     }
     config = parsed;
+    configMtime = mtime; // 잘 읽었을 때만 기억한다 (저장되는 도중에 읽었으면 다음에 다시 읽는다)
     configError = null;
   } catch (e) {
     configError = `crew.config.json을 읽지 못했습니다: ${e.message}`;
@@ -97,7 +100,7 @@ function update(state) {
   // 에이전트가 있는 칸(과 방금 연 칸)을 먼저 열린 순서로 본다. 터미널 id가 열린 순서대로 커진다.
   const agentZones = state.zones
     .filter((z) => z.agent || reserved.has(z.id))
-    .sort((a, b) => String(a.terminalId).localeCompare(String(b.terminalId)));
+    .sort((a, b) => String(a.terminalId).length - String(b.terminalId).length || (String(a.terminalId) < String(b.terminalId) ? -1 : 1));
   const zoneById = new Map(agentZones.map((z) => [z.id, z]));
   const memberById = new Map(config.crew.map((c) => [c.id, c]));
 
@@ -242,7 +245,7 @@ function newChatCwd() {
 
 // 화면에서 승무원 이름을 바꾼다. crew.config.json의 name만 고친다(다른 줄의 모양은 그대로 둔다).
 function rename(crewId, name) {
-  const raw = fs.readFileSync(CONFIG_PATH, 'utf8');
+  const raw = readConfigFile();
   const parsed = JSON.parse(raw);
   const member = (parsed.crew || []).find((c) => c.id === crewId);
   if (!member) throw new Error('그런 승무원이 없습니다.');
@@ -279,9 +282,12 @@ function newChatAgent() {
 // 화면이 보낸 종류는 이 목록에 있을 때만 쓴다.
 const KIND_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', agy: 'Antigravity', opencode: 'opencode' };
 function newChatAgents() {
-  const kinds = Array.isArray(config.newChatAgents) && config.newChatAgents.length
+  let kinds = Array.isArray(config.newChatAgents) && config.newChatAgents.length
     ? config.newChatAgents
     : [config.newChatAgent || 'claude', ...config.crew.flatMap((c) => c.agents || [])];
+  // 기본 AI(newChatAgent)가 목록에 있으면 맨 앞에 둔다. 화면은 맨 앞의 것을 먼저 고른다.
+  const main = config.newChatAgent || 'claude';
+  if (kinds.includes(main)) kinds = [main, ...kinds];
   return [...new Set(kinds)].map((kind) => ({ kind, label: KIND_LABEL[kind] || kind }));
 }
 function newChatKind(asked) {

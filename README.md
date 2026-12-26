@@ -17,14 +17,13 @@
 
 승무원은 [herdr](https://herdr.dev)에서 돌고 있는 AI 에이전트(Claude Code, Codex, Gemini CLI 같은 AI 도구)입니다.
 
-## 처음이라면 이 순서로
+## 처음이라면 이 순서로 (윈도우)
 
 1. **내려받기**: ZIP을 받아 압축을 풉니다. → [1. 내려받기](#1-내려받기)
-2. **설치**: 폴더에서 설치 도우미를 한 번 실행합니다. → [2. 설치](#2-설치)
-3. **구경**: 시연 화면이 뜨는지 봅니다. → [3. 시연 화면 보기](#3-시연-화면-보기)
-4. **진짜로 쓰기**: herdr에서 AI를 켜고 우주선을 켭니다. → [4. 내 AI와 연결하기](#4-내-ai와-연결하기)
+2. **설치**: 폴더 안의 `install.cmd`를 두 번 누르고 묻는 말에 답합니다. 끝나면 바로 켤 수 있습니다. → [2. 설치](#2-설치)
+3. **AI 부르기**: 화면이 열리면 **＋ 새 대화**를 누릅니다. AI가 켜지고 승무원으로 나타납니다. → [3. 켜고 쓰기](#3-켜고-쓰기)
 
-구경만 하려면 [Node.js](https://nodejs.org) 18 이상만 있으면 되고, 3번까지만 하면 됩니다.
+다음부터는 `start.cmd`만 두 번 누르면 됩니다. 구경만 하고 싶으면 [시연 화면](#시연-화면만-보기)을 보세요.
 
 ## 준비물
 
@@ -58,20 +57,21 @@ cd dotnun-ship
 
 ### 윈도우
 
-1. `install.ps1`이 보이는 폴더의 빈 곳에서 **Shift를 누른 채 마우스 오른쪽 클릭** → **PowerShell 창 여기에서 열기**(윈도우 11은 **터미널에서 열기**)를 고릅니다.
-2. 열린 창에 아래 한 줄을 붙여넣고 Enter를 누릅니다.
+`install.cmd`를 두 번 누릅니다. "Windows의 PC 보호" 창이 뜨면 **추가 정보** → **실행**을 누릅니다(인터넷에서 받은 파일이라 뜨는 창입니다).
+
+명령으로 하려면 이 폴더에서 연 PowerShell에 아래 한 줄을 붙여넣습니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-설치 도우미는 아래 일을 합니다. 묻는 말에 답하면 되고, 잘 모르겠으면 이름과 폴더는 그냥 Enter를 눌러도 됩니다.
+설치 도우미는 아래 일을 합니다. 없는 프로그램은 하나씩 물어보고, `y`를 눌러야 설치합니다. 이름과 폴더는 잘 모르겠으면 그냥 Enter를 누르세요.
 
-1. Node.js, herdr, 테일스케일이 있는지 확인하고, 없으면 하나씩 물어본 뒤 설치합니다. 설치하려면 `y`를 누릅니다.
-2. 필요한 꾸러미를 설치합니다(`npm install`).
-3. 메인 AI와 승무원 이름을 물어보고 `crew.config.json`에 저장합니다.
-
-Claude Code 같은 AI 도구는 설치해 주지 않습니다. 각 도구의 공식 안내대로 따로 설치하고 로그인해 주세요.
+1. Node.js, herdr, 테일스케일(폰에서 볼 때만)이 있는지 확인합니다.
+2. AI 도구가 하나도 없으면 Claude Code를 설치할지 물어봅니다. 다른 AI 도구를 쓰려면 각 도구의 공식 안내대로 설치하세요.
+3. 필요한 꾸러미를 설치합니다(`npm install`).
+4. 메인 AI와 승무원 이름을 물어보고 `crew.config.json`에 저장합니다.
+5. 지금 켤지 물어봅니다. Enter를 누르면 우주선이 켜지고 브라우저가 열립니다.
 
 ### 맥·리눅스
 
@@ -82,42 +82,35 @@ npm install
 npm run setup
 ```
 
-## 3. 시연 화면 보기
+## 3. 켜고 쓰기
 
-같은 창에서 아래를 실행하고, 브라우저에서 http://127.0.0.1:4317 을 엽니다. herdr나 AI 도구가 없어도 가짜 승무원들이 움직입니다.
-
-```powershell
-npm.cmd run demo
-```
-
-설치 도우미를 쓰지 않고 구경만 할 때는 `npm.cmd install`을 먼저 한 번 실행합니다. 다 봤으면 PowerShell 창에서 **Ctrl+C**를 눌러 끕니다.
-
-> **왜 `npm`이 아니라 `npm.cmd`인가요?** 윈도우 PowerShell에서 `npm`이라고만 쓰면 "이 시스템에서 스크립트를 실행할 수 없으므로…" 오류가 나는 PC가 많습니다. `npm.cmd`는 그런 PC에서도 됩니다. 맥·리눅스에서는 `npm`으로 씁니다.
-
-## 4. 내 AI와 연결하기
-
-창을 두 개 씁니다. 하나는 herdr, 하나는 우주선 서버입니다.
-
-1. **herdr 켜기**: 새 PowerShell 창에서 `herdr`를 실행합니다.
-2. **AI 켜기**: herdr 칸 안에서 쓰는 AI의 명령을 실행합니다. 예: `claude`, `codex`, `opencode`, `gemini`. 로그인하라고 나오면 먼저 마칩니다.
-3. **AI를 더 태우기 (선택)**: 칸에서 마우스 오른쪽 클릭으로 칸을 나누거나 새 탭을 만들고, 거기서 다른 AI를 실행합니다.
-4. **우주선 켜기**: `package.json`이 있는 폴더에서 다른 PowerShell 창을 열고 아래를 실행합니다. 시연 화면이 켜져 있으면 먼저 Ctrl+C로 끕니다.
-
-```powershell
-npm.cmd start
-```
-
-5. 브라우저에서 http://127.0.0.1:4317 을 엽니다. 켜 둔 AI가 승무원으로 나타나면 성공입니다. 승무원을 누르면 대화할 수 있습니다.
-
-| 명령 | 뜻 | 주소 |
+| 두 번 누를 파일 | 뜻 | 주소 |
 |---|---|---|
-| `npm.cmd start` | 이 PC에서만 보기 | http://127.0.0.1:4317 |
-| `npm.cmd run start:phone` | 폰에서도 보기 (테일스케일) | 실행하면 주소가 화면에 나옵니다 |
-| `npm.cmd run demo` | herdr 없이 구경하기 | http://127.0.0.1:4317 |
+| `start.cmd` | 이 PC에서만 보기 | http://127.0.0.1:4317 |
+| `start-phone.cmd` | 폰에서도 보기 (테일스케일) | 실행하면 주소가 창에 나옵니다 |
 
-**끄기**: 우주선 서버 창에서 Ctrl+C를 누릅니다. herdr의 AI들은 그대로 돌아갑니다.
+1. `start.cmd`를 두 번 누릅니다. herdr가 꺼져 있으면 새 창으로 켜 주고, 준비되면 브라우저를 엽니다. 검은 창 두 개(herdr, 우주선 서버)는 닫지 말고 두세요.
+2. 화면에서 AI와 폴더를 고르고 **＋ 새 대화**를 누릅니다. 30초쯤 걸릴 수 있습니다.
+3. AI를 처음 켜면 로그인이나 "이 폴더를 믿나요?"를 물어봅니다. herdr 창에서 그 칸을 열어 직접 답해 주세요.
+4. 승무원을 누르고 말을 걸어 보세요.
 
-**다음에 다시 켜기**: PC를 껐다 켰다면 4번만 다시 하면 됩니다. 설치는 다시 하지 않습니다.
+herdr 칸에서 직접 `claude`, `codex` 같은 명령으로 켠 AI도 승무원으로 나타납니다.
+
+**끄기**: 우주선 서버 창에서 Ctrl+C를 누릅니다. herdr의 AI들은 그대로 돌아갑니다. PC를 껐다 켰다면 `start.cmd`만 다시 누르면 됩니다.
+
+### 시연 화면만 보기
+
+herdr나 AI 도구 없이 [Node.js](https://nodejs.org) 18 이상만 있으면 가짜 승무원들이 움직이는 화면을 볼 수 있습니다. 이 폴더에서 연 PowerShell에서 실행합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File start.ps1 -Demo
+```
+
+### 명령으로 켜기
+
+`npm.cmd install`을 한 번 한 뒤 `npm.cmd start`, `npm.cmd run start:phone`, `npm.cmd run demo` 중 하나를 실행합니다. 이때는 herdr와 브라우저를 직접 열어야 합니다. 맥·리눅스에서는 `npm.cmd` 대신 `npm`으로 씁니다.
+
+윈도우 PowerShell에서 `npm`이라고만 쓰면 "이 시스템에서 스크립트를 실행할 수 없으므로…" 오류가 나는 PC가 많아 `npm.cmd`로 적었습니다.
 
 ## 안 될 때
 
@@ -127,9 +120,9 @@ npm.cmd start
 | `package.json`을 찾을 수 없다는 오류 (`ENOENT`) | 다른 폴더에서 실행한 것입니다. `package.json`이 보이는 폴더에서 창을 다시 엽니다 |
 | `Cannot find module 'ws'` | `npm.cmd install`을 실행합니다 |
 | 방금 설치한 `node`나 `herdr` 명령을 찾지 못함 | PowerShell 창을 닫고 새로 엽니다 |
-| `EADDRINUSE` | 우주선이 이미 켜져 있습니다. 먼저 켠 창에서 Ctrl+C로 끕니다 |
+| `EADDRINUSE` | 우주선이 이미 켜져 있습니다. 브라우저에서 http://127.0.0.1:4317 을 열거나, 먼저 켠 창에서 Ctrl+C로 끕니다 |
 | 화면은 뜨는데 승무원이 "연결된 칸 없음" | herdr 칸에서 AI가 실행 중인지, 그 AI가 설정의 `agents`에 적힌 종류인지 봅니다 |
-| 폰에서 안 열림 | PC와 폰의 테일스케일이 켜져 있는지, `start:phone`으로 켰는지 봅니다. 그래도 안 되면 아래 방화벽 안내를 봅니다 |
+| 폰에서 안 열림 | PC와 폰의 테일스케일이 켜져 있는지, `start-phone.cmd`로 켰는지 봅니다. 그래도 안 되면 아래 방화벽 안내를 봅니다 |
 
 ## 새 버전으로 바꾸기
 
@@ -141,7 +134,7 @@ npm.cmd start
 ## 폰에서 보기
 
 1. PC와 폰에 테일스케일을 설치하고 같은 계정으로 로그인합니다.
-2. PC에서 `npm.cmd run start:phone`을 실행합니다.
+2. PC에서 `start-phone.cmd`를 두 번 누릅니다.
 3. 화면에 나온 `http://100.x.x.x:4317` 주소를 폰 브라우저에 입력합니다.
 
 서버는 이 PC 자신(127.0.0.1)과 테일스케일 주소에서만 접속을 받습니다. 같은 와이파이의 다른 기기나 공용 인터넷에서는 열리지 않습니다.
@@ -164,7 +157,7 @@ New-NetFirewallRule -DisplayName "dotnun-ship 4317 (Tailscale)" -Direction Inbou
 | `projects` | '새 대화'에서 고를 수 있는 프로젝트 폴더 목록. 예: `[{"name": "내 작업", "path": "C:\\Projects\\my_work"}]`. 지금 열려 있는 칸의 폴더는 적지 않아도 목록에 나옵니다 |
 | `crew[].name` | 승무원 이름 |
 | `crew[].agents` | 이 승무원이 맡는 에이전트 종류. 같은 종류 칸이 여럿이면 먼저 열린 칸 하나만 붙습니다 |
-| `crew[].newChat` | `true`이면 '새 대화' 버튼으로 연 칸을 맡습니다. 새 대화를 또 열면 새 칸으로 옮겨 가고, 이전 칸은 닫히지 않고 '못 태운 칸'에 남습니다 |
+| `crew[].newChat` | `true`이면 '새 대화' 버튼으로 연 칸을 맡습니다. 여럿이면 첫 번째 승무원이 가장 나중에 연 칸을 맡고, 이전 칸은 나머지 승무원이 이어받습니다. 자리가 모자라면 닫히지 않고 '못 태운 칸'에 남습니다 |
 | `crew[].agentLabel` | 이름 아래에 작게 보이는 글 |
 | `crew[].color` | 그림 색: 분홍, 초록, 파랑, 노랑, 연보라, 주황, 청록, 빨강 |
 | `crew[].room` | 방: `topLeft`, `topRight`, `bottomLeft`, `bottomRight`, `bridge` |
@@ -225,13 +218,15 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:4318/api/crew/dalcong/stat
 | `server.js` | 웹 서버와 웹소켓 |
 | `herdr.js` | herdr 연결 (읽기, 글 보내기, 새 칸 열기) |
 | `crew.js` | 승무원과 칸 짝짓기, 화물칸 상자 |
+| `bubbles.js` | 칸 출력을 누가 한 말인지 나누기 |
 | `room.js` | 단체방: 승무원들이 새로 한 말 모으기 |
 | `usage.js` | 사용량: 오늘 쓴 토큰 읽기, 한도 화면 풀어내기 |
 | `dalcong.js` | 외부 AI 비서 전용 입구 (4318 포트, 토큰 필요) |
 | `start-dalcong-tunnel.ps1` | 그 입구만 Cloudflare 터널에 연결 |
 | `crew.config.json` | 승무원 설정 |
 | `setup.js` | 처음 설정 |
-| `install.ps1` | 윈도우 설치 도우미 |
+| `install.cmd`, `install.ps1` | 윈도우 설치 도우미 |
+| `start.cmd`, `start-phone.cmd`, `start.ps1` | 윈도우에서 두 번 눌러 켜기 |
 | `public/ship.html` | 우주선 화면 |
 | `public/text.html` | 글자 확인 화면 |
 | `images/` | 우주선 그림(`ship.png`), 잘라 둔 승무원 그림(`cut/`), README 맨 위의 화면 사진(`preview.png`). 그림은 이 저장소 주인이 직접 만들었습니다 |

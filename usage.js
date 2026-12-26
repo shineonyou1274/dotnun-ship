@@ -11,18 +11,23 @@ const path = require('path');
 const HOME = os.homedir();
 const midnight = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 
-// ---------- Claude Code: ~/.claude/projects/*/*.jsonl ----------
+// ---------- Claude Code: ~/.claude/projects/ 아래의 *.jsonl ----------
+// 심부름꾼(서브 에이전트)의 기록은 대화별 폴더 안쪽(<대화>/subagents/…)에 따로 남으므로 하위 폴더까지 찾는다.
+function jsonlUnder(dir) {
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+  return entries.flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? jsonlUnder(p) : e.name.endsWith('.jsonl') ? [p] : [];
+  });
+}
 const claudeFiles = new Map(); // 파일 → { mtime, size, rows:[{at, id, tokens, cacheRead}] }
 function readClaude(since) {
   const root = path.join(HOME, '.claude', 'projects');
   const seen = new Set();
   let tokens = 0, cacheRead = 0, messages = 0;
   for (const dir of fs.readdirSync(root)) {
-    let names;
-    try { names = fs.readdirSync(path.join(root, dir)); } catch { continue; }
-    for (const name of names) {
-      if (!name.endsWith('.jsonl')) continue;
-      const file = path.join(root, dir, name);
+    for (const file of jsonlUnder(path.join(root, dir))) {
       let st;
       try { st = fs.statSync(file); } catch { continue; }
       if (st.mtimeMs < since) continue;

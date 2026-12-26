@@ -2,63 +2,19 @@
 // herdr에는 아무것도 보내지 않는다. server.js가 읽어 온 칸 출력만 받아서 비교한다.
 // 서버를 켠 뒤에 새로 나온 말만 모으고, 서버를 끄면 비워진다.
 
+const { toBubbles } = require('./bubbles');
+
 const MAX_MESSAGES = 200;
 const MAX_TEXT = 1500; // 긴 말은 끝부분만 남긴다 (전체는 승무원을 골라서 본다)
-const READ_LINES = 200; // herdr.js의 readPane이 읽는 줄 수
 
 const messages = [];
-let seq = 0;
-const panes = new Map(); // 칸 id → { text, done, seen, last }
+let seq = Date.now(); // 서버를 다시 켜도 번호가 뒤로 가지 않게 한다 (화면은 마지막으로 받은 번호 뒤만 묻는다)
+const panes = new Map(); // 칸 id → { text: 직전 출력, done: 마지막으로 처리한 출력, lines: 그때의 줄들 }
+const echoes = new Map(); // 칸 id → 이 화면에서 보낸 글. 칸 출력에 나타나면 한 번 건너뛴다
 
-// 칸 출력을 말풍선으로 나눈다. 입력 표시(❯ › >)로 시작하는 줄은 함장이 한 말로 본다.
-// (public/ship.html의 toBubbles와 같은 규칙)
-// "Worked for 3s", "Cooked for 1m 57s", "Thought for 5s" 처럼 걸린 시간만 알려 주는 줄은 대화가 아니므로 뺀다.
-const TIMING = [
-  /^[\s─]*Worked for \d/, // Codex
-  /^\s*[✻✽✶✢✳∗*·]\s+\S+ for \d+\s*[smh]/, // Claude Code
-  /^\s*[▸▶]\s*Thought for \d/, // Gemini
-  /^\s*(▣\s*)?\S+ · .+ · [\d.]+s( ·|\s*$)/, /^\s*[\d.]+ tok\/s\s*$/, // opencode
-];
-const isTiming = (line) => TIMING.some((re) => re.test(line));
-
-// 터미널 화면 맨 아래의 입력 상자와 상태 줄(모델 이름, 단축키 안내 등)은 대화가 아니므로 잘라 낸다.
-function dropFooter(lines) {
-  const from = Math.max(0, lines.length - 8);
-  for (let i = lines.length - 1; i >= from; i--) {
-    // Claude Code · Codex · Gemini: 마지막 입력 표시 줄부터 끝까지가 입력 상자다. (번호 고르기 화면은 남긴다)
-    if (/^\s*[❯›>](\s|$)/.test(lines[i]) && !/^\s*[❯›>]\s+\d+[.)]/.test(lines[i])) return lines.slice(0, i);
-    // opencode: 굵은 밑줄(╹▀▀▀)로 끝나는 상자와 그 위에 붙은 ┃ 줄들
-    if (/^\s*╹▀{6,}/.test(lines[i])) {
-      let j = i;
-      while (j > 0 && /^\s*┃/.test(lines[j - 1])) j--;
-      return lines.slice(0, j);
-    }
-  }
-  return lines;
-}
-
-function toBubbles(text) {
-  const bubbles = [];
-  let cur = null;
-  const push = (who, line) => {
-    if (!cur || cur.who !== who) { cur = { who, lines: [] }; bubbles.push(cur); }
-    cur.lines.push(line);
-  };
-  let inCaptain = false;
-  for (const line of dropFooter(text.replace(/\s+$/, '').split('\n'))) {
-    if (/^[\s─━—_=-]{6,}$/.test(line) || /^\s*[❯›>]\s*$/.test(line)) continue;
-    if (/^\s*[❯›>]\s+Try "/.test(line)) continue;
-    if (isTiming(line)) continue;
-    const m = line.match(/^\s*[❯›>]\s+(\S.*)$/);
-    if (m) { cur = null; push('captain', m[1]); inCaptain = true; }
-    else if (inCaptain && line.trim() === '') { inCaptain = false; cur = null; }
-    else if (inCaptain) push('captain', line.trim());
-    else push('crew', line);
-  }
-  return bubbles.map((b) => ({ who: b.who, text: b.lines.join('\n').replace(/^\n+|\s+$/g, '') })).filter((b) => b.text);
-}
-
-const key = (who, text) => who + '\u0000' + text.replace(/\s+/g, ' ').trim();
+const squash = (s) => s.replace(/\s+/g, '');
+// 비교용 열쇠. 고르기 화면에서 화살표만 옮긴 것은 같은 줄로 본다.
+const lineKey = (who, line) => who + squash(line).replace(/^[❯›>](?=\d+[.)])/, '');
 
 function add(member, paneId, who, text) {
   const t = text.length > MAX_TEXT ? '… ' + text.slice(-MAX_TEXT) : text;
@@ -66,48 +22,88 @@ function add(member, paneId, who, text) {
   if (messages.length > MAX_MESSAGES) messages.shift();
 }
 
+// 말풍선을 줄로 편다 (빈 줄은 비교하지 않는다).
+function flatten(bubbles) {
+  const out = [];
+  bubbles.forEach((b, i) => b.text.split('\n').forEach((line, j) => { if (line.trim()) out.push({ i, j, key: lineKey(b.who, line) }); }));
+  return out;
+}
+
+// 이전 줄들이 지금 화면의 어디까지인지 찾아, 새 줄이 시작하는 자리(at)와 그 뒤로 짝을 못 찾은 이전 줄들(tail)을 돌려준다.
+// 겹치는 곳이 없으면 at은 0, tail은 이전 줄 전부다.
+// 앞쪽이 화면 밖으로 밀려나거나 끝쪽(고르기 창 등)이 사라진 것은 괜찮고, 새 줄을 건너뛰어 맞추는 것은 손해로 친다.
+function newFrom(before, now) {
+  let prev = now.map((_, j) => -(j + 1) * 0.5);
+  prev.unshift(0);
+  const rows = [prev];
+  for (const a of before) {
+    const row = [0];
+    for (let j = 1; j <= now.length; j++) row[j] = Math.max(prev[j], row[j - 1] - 0.5, a.key === now[j - 1].key ? prev[j - 1] + 1 : -Infinity);
+    prev = row;
+    rows.push(row);
+  }
+  let best = 0;
+  for (let j = 1; j < prev.length; j++) if (prev[j] > prev[best]) best = j;
+  if (prev[best] <= 0) return { at: 0, tail: before };
+  return { at: best, tail: before.slice(rows.findIndex((r) => r[best] === prev[best])) };
+}
+
 // 칸 출력을 한 번 읽을 때마다 부른다. settled: 승무원이 일을 멈춘 상태인가.
 // 처음 본 칸은 그때 화면에 있던 말을 모두 '이미 본 것'으로 치고, 그 뒤에 새로 생긴 말만 단체방에 올린다.
 // 말이 다 끝난 뒤(멈춘 상태에서 두 번 연속 같은 출력)에만 올려서, 쓰는 도중의 글이 여러 번 올라가지 않게 한다.
 function observe(member, paneId, text, settled) {
-  const bubbles = toBubbles(text);
-  let p = panes.get(paneId);
+  const p = panes.get(paneId);
   if (!p) {
-    const lastCrew = [...bubbles].reverse().find((b) => b.who === 'crew');
-    panes.set(paneId, { text, done: text, seen: new Set(bubbles.map((b) => key(b.who, b.text))), last: lastCrew ? lastCrew.text : '' });
+    panes.set(paneId, { text, done: text, lines: flatten(toBubbles(text, member.agent)) });
     return;
   }
   const stable = p.text === text;
   p.text = text;
   if (!settled || !stable || p.done === text) return;
   p.done = text;
-  // 화면이 꽉 차 있으면 맨 위 말풍선은 앞이 잘린 것이라 새 말로 보지 않는다.
-  const full = text.split('\n').length >= READ_LINES - 5;
-  bubbles.forEach((b, i) => {
-    const k = key(b.who, b.text);
-    if (p.seen.has(k)) return;
-    p.seen.add(k);
-    let t = b.text;
-    if (b.who === 'crew') {
-      if (p.last && t.startsWith(p.last)) t = t.slice(p.last.length).trim(); // 이어서 한 말은 늘어난 부분만
-      p.last = b.text;
+  const bubbles = toBubbles(text, member.agent);
+  const lines = flatten(bubbles);
+  const before = p.lines;
+  if (!lines.length) return; // 화면이 잠깐 비었을 때는 기억을 지우지 않는다
+  p.lines = lines;
+  const { at, tail } = newFrom(before, lines);
+  // 창 폭이 바뀌면 줄이 다시 꺾여 새 줄처럼 보인다. 줄바꿈을 무시했을 때 짝을 못 찾은 이전 줄과 같은 글이면 뺀다.
+  const bare = (l) => l.key.replace(/^(captain|crew)/, '');
+  const old = tail.map(bare).join('');
+  let from = at;
+  for (let joined = ''; from < lines.length; from++) {
+    joined += bare(lines[from]);
+    if (!old.includes(joined)) break;
+  }
+  const fresh = lines.slice(from);
+  const parts = new Map(); // 말풍선 번호 → 새 줄이 시작하는 줄 번호
+  for (const l of fresh) if (!parts.has(l.i)) parts.set(l.i, l.j);
+  const waiting = echoes.get(paneId) || [];
+  for (const [i, j] of parts) {
+    const b = bubbles[i];
+    const t = b.text.split('\n').slice(j).join('\n').trim();
+    if (b.who === 'captain') {
+      const k = squash(b.text);
+      const e = waiting.findIndex((x) => x === k || x.startsWith(k));
+      if (e >= 0) { waiting.splice(e, 1); continue; }
     }
-    if (i === 0 && full) return;
     if (t) add(member, paneId, b.who, t);
-  });
-  if (p.seen.size > 1000) p.seen = new Set(bubbles.map((b) => key(b.who, b.text)));
+  }
 }
 
 // 이 화면의 입력창으로 보낸 글은 바로 올리고, 나중에 칸 출력에서 다시 보여도 또 올리지 않는다.
 function sent(member, paneId, text) {
-  const p = panes.get(paneId);
-  if (p) p.seen.add(key('captain', text));
+  const list = echoes.get(paneId) || [];
+  list.push(squash(text));
+  if (list.length > 20) list.shift();
+  echoes.set(paneId, list);
   add(member, paneId, 'captain', text);
 }
 
 // 닫힌 칸의 기억을 지운다.
 function prune(livePaneIds) {
   for (const id of panes.keys()) if (!livePaneIds.has(id)) panes.delete(id);
+  for (const id of echoes.keys()) if (!livePaneIds.has(id)) echoes.delete(id);
 }
 
 const since = (n) => messages.filter((m) => m.n > n);

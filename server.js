@@ -17,6 +17,7 @@ const DEMO = process.argv.includes('--demo');
 const { readState, readPane, sendPrompt, sendKeys, openAgentPane } = DEMO ? require('./demo') : require('./herdr');
 const crew = require('./crew');
 const room = require('./room');
+const { toBubbles } = require('./bubbles');
 const usage = require('./usage');
 const dalcong = require('./dalcong');
 
@@ -125,16 +126,19 @@ function explain(e) {
   return e.message;
 }
 
+const readStyled = (paneId) => readPane(SESSION, paneId, 200, 'recent_unwrapped', 'ansi');
+
 // 채팅: 승무원에게 연결된 칸의 최근 출력 읽기 / 글 보내기
 async function handleApi(req, res, url, query) {
   if (url === '/api/chat' && req.method === 'GET') {
     const paneId = crew.paneOf(query.get('crew'));
     const news = paneId ? null : crew.externalHistory(query.get('crew'));
-    if (news) return json(res, 200, { paneId: null, text: '', external: true, log: news });
-    if (!paneId) return json(res, 200, { paneId: null, text: '' });
+    if (news) return json(res, 200, { paneId: null, bubbles: [], external: true, log: news });
+    if (!paneId) return json(res, 200, { paneId: null, bubbles: [] });
     if (asking) return json(res, 503, { error: '한도를 확인하는 중입니다.' });
     try {
-      return json(res, 200, { paneId, text: await readPane(SESSION, paneId) });
+      const who = current && current.crew.find((c) => c.paneId === paneId);
+      return json(res, 200, { paneId, bubbles: toBubbles(await readStyled(paneId), who && who.agent) });
     } catch (e) {
       return json(res, 502, { error: explain(e) });
     }
@@ -307,7 +311,7 @@ async function collect() {
       if (!c.paneId) continue;
       live.add(c.paneId);
       try {
-        const text = await readPane(SESSION, c.paneId);
+        const text = await readStyled(c.paneId);
         room.observe(c, c.paneId, text, ['idle', 'done', 'blocked'].includes(c.status));
       } catch {
         // 읽지 못한 칸은 다음 차례에 다시 읽는다.
@@ -377,11 +381,15 @@ function diff(prev, next) {
 }
 
 let polling = false;
+let misses = 0; // 터미널 상태를 잇달아 못 읽은 횟수
 async function poll() {
   if (polling) return;
   polling = true;
   try {
     const read = await readState(SESSION);
+    // 한두 번 못 읽은 것으로 승무원을 모두 떼어 내지 않는다. 세 번 잇달아 못 읽으면 꺼진 것으로 본다.
+    misses = read.herdr.running ? 0 : misses + 1;
+    if (misses && misses < 3 && current && current.herdr.running) return;
     const next = { ...read, ...crew.update(read) };
     const key = JSON.stringify(next);
     if (key !== currentKey) {

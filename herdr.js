@@ -153,10 +153,10 @@ async function ask(sessionName, method, params, timeoutMs) {
   }
 }
 
-// 읽기: 칸의 최근 출력(글자만).
+// 읽기: 칸의 최근 출력. format: 'text'(글자만, 기본) 또는 'ansi'(색 정보 포함. bubbles.js가 누가 한 말인지 가릴 때 쓴다)
 // source: 'recent_unwrapped'(최근 출력, 기본) 또는 'visible'(지금 화면에 보이는 것만)
-async function readPane(sessionName, paneId, lines = 200, source = 'recent_unwrapped') {
-  const result = await ask(sessionName, 'pane.read', { pane_id: paneId, source, lines });
+async function readPane(sessionName, paneId, lines = 200, source = 'recent_unwrapped', format = 'text') {
+  const result = await ask(sessionName, 'pane.read', { pane_id: paneId, source, lines, format });
   return result.read.text;
 }
 
