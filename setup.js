@@ -1,5 +1,7 @@
 // 처음 설정: 필요한 프로그램이 있는지 확인하고, 몇 가지를 물어 crew.config.json을 만든다.
-//   node setup.js
+//   node setup.js                                  묻고 답하며 정한다
+//   node setup.js --agent codex --name claude=보리  묻지 않고 적은 것만 바꾼다 (AI에게 설치를 맡길 때 쓴다)
+//       --agent: '새 대화'로 켤 AI, --name: 승무원id=새 이름 (여러 번 쓸 수 있다). 둘 다 없이 --list만 쓰면 지금 설정을 보여 준다.
 // 이 스크립트는 아무것도 설치하지 않고, herdr에도 아무것도 쓰지 않는다. 이 폴더의 crew.config.json만 고친다.
 
 const fs = require('fs');
@@ -32,6 +34,42 @@ function tailscaleFound() {
   return ['C:\\Program Files\\Tailscale\\tailscale.exe', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'].some((p) => fs.existsSync(p));
 }
 
+function readConfig() {
+  return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, ''));
+}
+function setMain(config, main) {
+  config.newChatAgent = main.kind;
+  for (const c of config.crew) if (c.newChat && /^새 대화/.test(c.agentLabel || '새 대화')) c.agentLabel = `새 대화 · ${main.label}`;
+}
+
+// 묻지 않고 바꾸기. 하나라도 잘못되면 아무것도 저장하지 않는다.
+function fromArgs(args) {
+  const config = readConfig();
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--list') continue;
+    const value = args[i + 1] || '';
+    if (args[i] === '--agent') {
+      const main = AGENTS.find((a) => a.kind === value);
+      if (!main) throw new Error(`--agent 는 ${AGENTS.map((a) => a.kind).join(', ')} 중 하나여야 합니다.`);
+      setMain(config, main);
+    } else if (args[i] === '--name') {
+      const [, id, name] = value.match(/^([^=]+)=(.+)$/) || [];
+      const c = config.crew.find((x) => x.id === id);
+      if (!c) throw new Error(`--name 은 승무원id=새 이름 으로 적어 주세요. id: ${config.crew.map((x) => x.id).join(', ')}`);
+      if (!name.trim() || name.trim().length > 12) throw new Error('이름은 1~12자로 적어 주세요.');
+      c.name = name.trim();
+    } else throw new Error(`모르는 항목입니다: ${args[i]}`);
+    i++;
+  }
+  if (args.some((a) => a !== '--list')) {
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + '\n');
+    console.log('crew.config.json에 저장했습니다.');
+  }
+  console.log(`새 대화로 켤 AI: ${config.newChatAgent || 'claude'}`);
+  console.log(`이 PC에 있는 AI: ${AGENTS.filter((a) => has(a.cmd)).map((a) => a.kind).join(', ') || '없음'}`);
+  for (const c of config.crew) console.log(`  ${c.id}: ${c.name} (${c.agentLabel || ''}, ${c.color})`);
+}
+
 async function main() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   // 줄을 차례로 받는다 (입력을 파일이나 다른 명령에서 넘겨받아도 빠뜨리지 않는다).
@@ -53,7 +91,7 @@ async function main() {
 
   let config;
   try {
-    config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, ''));
+    config = readConfig();
   } catch (e) {
     console.error(`\ncrew.config.json을 읽지 못했습니다: ${e.message}`);
     process.exit(1);
@@ -65,11 +103,10 @@ async function main() {
   const nowIndex = Math.max(0, AGENTS.findIndex((a) => a.kind === nowKind));
   const picked = await ask(`   번호 (그냥 Enter = ${AGENTS[nowIndex].label}): `);
   const main = AGENTS[Number(picked) - 1] || AGENTS[nowIndex];
-  config.newChatAgent = main.kind;
+  setMain(config, main);
 
   console.log('\n3) 승무원 이름: 바꾸려면 새 이름을 쓰고, 그대로 두려면 Enter를 누르세요.');
   for (const c of config.crew) {
-    if (c.newChat) c.agentLabel = `새 대화 · ${main.label}`;
     const name = await ask(`   ${c.color} 승무원 (${c.agentLabel}) [${c.name}]: `);
     if (name) c.name = name;
   }
@@ -85,9 +122,16 @@ async function main() {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + '\n');
   console.log('\ncrew.config.json에 저장했습니다. 나중에 이 파일을 직접 고쳐도 됩니다.');
   console.log('\n켜는 방법');
-  console.log('   이 PC에서만 보기 : npm start          → http://127.0.0.1:4317');
-  console.log('   폰에서도 보기    : npm run start:phone (테일스케일이 켜져 있어야 합니다)');
-  console.log('   herdr 없이 구경   : npm run demo\n');
+  const win = process.platform === 'win32';
+  console.log(`   이 PC에서만 보기 : ${win ? 'start.cmd 를 두 번 누르기' : 'npm start'}  → http://127.0.0.1:4317`);
+  console.log(`   폰에서도 보기    : ${win ? 'start-phone.cmd 를 두 번 누르기' : 'npm run start:phone'} (테일스케일이 켜져 있어야 합니다)\n`);
 }
 
-main();
+if (process.argv.length > 2) {
+  try {
+    fromArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+} else main();

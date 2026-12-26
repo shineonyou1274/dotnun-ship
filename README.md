@@ -36,16 +36,25 @@ PC에서 명령을 실행할 수 있는 AI 도구(Claude Code, Codex 등)가 이
 저장소: https://github.com/shineonyou1274/dotnun-ship
 
 먼저 저장소의 README.md를 읽고, 아래 순서대로 해 줘.
-1. Node.js 18 이상, herdr, 테일스케일이 있는지 먼저 확인하고 결과를 알려 줘. 이미 있는 것은 다시 설치하거나 설정을 바꾸지 마.
+1. Node.js 18 이상, herdr, 테일스케일, 그리고 AI 도구(claude, codex, opencode, gemini, agy)가 있는지 확인하고 결과를 알려 줘. 이미 있는 것은 다시 설치하거나 설정을 바꾸지 마.
 2. 없는 것은 무엇을 어디서 설치하는지 말하고, 내가 좋다고 하면 설치해 줘.
    - Node.js: winget install --id OpenJS.NodeJS.LTS -e
    - herdr(터미널용): powershell -ExecutionPolicy Bypass -c "irm https://herdr.dev/install.ps1 | iex"
    - 테일스케일(폰에서도 볼 때만. 필요한지 나에게 물어봐): winget install --id Tailscale.Tailscale -e
-3. 저장소를 내 사용자 폴더 아래 dotnun-ship 폴더에 받아 줘. git이 있으면 git clone, 없으면 ZIP을 받아 풀어 줘. git을 새로 설치할 필요는 없어. 같은 폴더가 이미 있으면 덮어쓰지 말고 나에게 물어봐.
+   - AI 도구가 하나도 없을 때만: 어떤 것을 쓸지 나에게 물어보고 공식 설치 방법을 알려 줘.
+   관리자 허용 창이 뜨면 내가 직접 누를게. 약관 동의를 묻거나 네가 실행할 수 없으면, 내가 PowerShell에 붙여넣을 명령을 알려 줘.
+   설치한 뒤 명령을 못 찾으면 PATH를 다시 읽어 봐. 그래도 안 되면 AI 도구를 껐다 켜라고 알려 줘.
+3. 저장소를 내 사용자 폴더 아래 dotnun-ship 폴더에 받아 줘. 같은 폴더가 이미 있으면 덮어쓰지 말고 나에게 물어봐.
+   - git이 있으면 git clone. 없으면 https://github.com/shineonyou1274/dotnun-ship/archive/refs/heads/main.zip 을 받아 풀어 줘. git을 새로 설치할 필요는 없어.
+   - ZIP 안에는 dotnun-ship-main 폴더가 한 겹 더 있어. package.json이 dotnun-ship 폴더 바로 안에 오게 해 줘.
 4. 그 폴더에서 npm.cmd install을 실행해 줘. install.ps1은 사람이 답하는 설치 도우미라서 네가 실행하지 마.
-5. '새 대화'로 켤 AI(claude, codex, opencode, gemini, agy 중 내 PC에 있는 것)와 승무원 이름을 나에게 물어보고 crew.config.json에 적어 줘.
+5. 그 폴더에서 node setup.js --list 로 승무원 목록을 보여 주고 두 가지를 물어봐 줘.
+   - '새 대화' 버튼으로 켤 AI 하나 (내 PC에 있는 것 중에서)
+   - 이름을 바꿀 승무원 (그대로 둬도 돼)
+   답을 들으면 이렇게 저장해 줘: node setup.js --agent codex --name claude=보리 --name codex=콩이
+   (--name은 승무원id=새 이름. 바꿀 것만 적으면 돼.)
 6. 로그인, 비밀번호 입력, 약관 동의는 하지 말고 내가 할 수 있게 방법만 알려 줘. 방화벽과 보안 설정은 바꾸지 마.
-7. 다 되면 start.cmd(이 PC에서만) 또는 start-phone.cmd(폰에서도)를 내가 두 번 누르도록 폴더 위치를 알려 줘.
+7. 다 되면 start.cmd(이 PC에서만) 또는 start-phone.cmd(폰에서도, 테일스케일에 로그인되어 있어야 함)를 내가 두 번 누르도록 폴더 위치를 알려 줘. 우주선을 네가 켜지는 마.
 중간에 실패하면 멈추고, 오류 내용과 다음에 할 일을 쉽게 설명해 줘.
 ```
 
