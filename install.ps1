@@ -53,7 +53,9 @@ if (-not ('claude', 'codex', 'opencode', 'gemini', 'agy' | Where-Object { Test-T
   if (Confirm-Step 'AI 도구가 없습니다. Claude Code를 공식 설치 스크립트(https://claude.ai/install.ps1)로 설치할까요?') {
     Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
     Update-Path
-    Write-Host 'Claude Code 로그인은 처음 켰을 때 직접 해 주세요.'
+    if ((Test-Tool claude) -and (Confirm-Step '지금 Claude Code를 켜서 처음 설정과 로그인을 할까요? 마친 뒤 /exit 를 입력하면 설치가 이어집니다.')) {
+      claude
+    }
   } else {
     Write-Host 'AI 도구가 하나는 있어야 승무원이 나타납니다. 시연 화면은 없어도 볼 수 있습니다.'
   }

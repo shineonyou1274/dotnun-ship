@@ -122,6 +122,7 @@ async function readObject(req) {
 function explain(e) {
   if (e.code === 'agent_blocked')
     return '승무원이 승인·질문 화면에서 기다리고 있어 글을 보낼 수 없습니다. 터미널에서 직접 답해 주세요.';
+  if (e.code === 'agent_not_ready') return 'AI가 아직 글을 받을 준비가 되지 않았습니다. 방금 켰다면 조금 뒤 다시 보내고, 계속 안 되면 터미널에서 그 칸을 열어 로그인이나 처음 설정을 마쳐 주세요.';
   if (e.code === 'agent_not_found' || e.code === 'pane_not_found') return '그 칸에 에이전트가 없습니다.';
   return e.message;
 }

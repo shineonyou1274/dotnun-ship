@@ -174,6 +174,30 @@ async function sendKeys(sessionName, paneId, keys) {
 // 기존 칸을 쪼개지 않도록, '점눈 우주선' 작업 공간의 새 탭으로 연다(없으면 그 작업 공간을 만든다).
 // herdr 화면의 초점은 옮기지 않는다.
 const SHIP_WORKSPACE = '점눈 우주선';
+
+// 처음 켠 AI가 띄우는 설정·로그인·폴더 신뢰 화면. 사람이 직접 답해야 한다.
+const SETUP_SCREEN = /Let's get started|Choose the text style|Select login method|Sign in with|Not logged in|Login expired|Do you trust|trust (this|the) (folder|files|contents|directory)/i;
+
+// 시작 명령은 AI가 준비되기 전에 돌아오기도 한다. 글을 받을 수 있을 때까지 기다린다(읽기만 한다).
+// 돌려주는 값: 준비됐으면 null, 아니면 화면에 보여 줄 이유
+async function waitUntilReady(socket, paneId, kind, timeoutMs = 30000) {
+  const where = `터미널 창의 '${SHIP_WORKSPACE}' 작업 공간에서 그 칸(${paneId})을 열어`;
+  const until = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 700));
+    const snap = (await request(socket, 'session.snapshot')).snapshot;
+    const pane = snap.panes.find((p) => p.pane_id === paneId);
+    if (!pane) return '새로 연 칸이 닫혔습니다.';
+    const text = (await request(socket, 'pane.read', { pane_id: paneId, source: 'visible', lines: 200 })).read.text;
+    const still = text === last;
+    last = text;
+    if (!still) continue; // 화면이 아직 그려지는 중
+    if (SETUP_SCREEN.test(text) || pane.agent_status === 'blocked') return `${kind}가 처음 설정이나 로그인, 폴더 확인을 기다리고 있습니다. ${where} 직접 답해 주세요.`;
+    if (pane.agent && ['idle', 'done'].includes(pane.agent_status)) return null;
+  }
+  return `${kind}가 아직 준비되지 않았습니다. ${where} 확인해 주세요.`;
+}
 async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' }) {
   const socket = await runningSocket(sessionName);
   const snap = (await request(socket, 'session.snapshot')).snapshot;
@@ -184,7 +208,8 @@ async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' })
   const paneId = created.root_pane.pane_id;
   try {
     await request(socket, 'agent.start', { name, kind, pane_id: paneId, timeout_ms: 30000 }, 40000);
-    return { paneId, ready: true };
+    const problem = await waitUntilReady(socket, paneId, kind);
+    return problem ? { paneId, ready: false, problem } : { paneId, ready: true };
   } catch (e) {
     // 칸은 이미 열렸다. 닫지 않고 그대로 두며, 무슨 일이 있었는지만 알린다.
     return { paneId, ready: false, problem: e.code === 'agent_not_ready'

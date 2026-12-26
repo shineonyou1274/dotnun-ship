@@ -108,6 +108,11 @@ function toBubbles(raw, agent) {
   let captainBg; // undefined: 함장의 말이 아님, null: 배경색 없는 함장의 말, 그 밖: 그 배경색
   for (let i = 0; i < lines.length; i++) {
     const { text, bg } = lines[i];
+    // opencode: 사용자가 보낸 글은 왼쪽에 굵은 세로줄(┃)이 붙은 상자로 나온다 (입력 상자는 위에서 이미 잘라 냈다)
+    if (agent === 'opencode' && /^\s*┃/.test(text)) {
+      push('captain', text.replace(/^\s*┃\s?\s?/, ''), i === 0 || !/^\s*┃/.test(lines[i - 1].text));
+      continue;
+    }
     if (captainBg && bg === captainBg && !mark.test(text)) { push('captain', text.trim()); continue; } // 빈 줄이 있어도 배경색이 이어지면 같은 말
     if (RULE.test(text)) { captainBg = undefined; continue; }
     if (timing.some((re) => re.test(text))) {
