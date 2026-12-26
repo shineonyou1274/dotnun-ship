@@ -132,7 +132,7 @@
   #crew-list .ren { flex: none; padding: 7px 12px; color: #6b5a48; border-left: 1px solid #ebe1cf; }
   #crew-list button:hover { background: #efe6d4; }
   #crew-list button[aria-pressed="true"] { background: #e3d6bc; }
-  #crew-list button:focus-visible, #send:focus-visible, #msg:focus-visible { outline: 2px solid #3a5fae; outline-offset: -2px; }
+  #crew-list button:focus-visible, #send:focus-visible, #msg:focus-visible, #mic:focus-visible { outline: 2px solid #3a5fae; outline-offset: -2px; }
   #crew-list img { width: 34px; height: 34px; object-fit: contain; object-position: top; }
   #crew-list .who { flex: 1; min-width: 0; }
   #crew-list .who b { display: block; }
@@ -166,7 +166,11 @@
   #msg { flex: 1; min-width: 0; resize: none; height: 58px; padding: 7px 9px; border-radius: 8px; border: 1px solid #c9b99b;
          font: inherit; background: #fff; color: inherit; }
   #send { padding: 0 14px; border-radius: 8px; border: 0; background: #3a5fae; color: #fff; font: inherit; font-weight: bold; cursor: pointer; }
-  #send:disabled, #msg:disabled { opacity: .5; cursor: not-allowed; }
+  #mic { flex: none; width: 46px; padding: 0; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; font: inherit; font-size: 20px; cursor: pointer; }
+  #mic.on { background: #c22525; border-color: #c22525; animation: mic 1.2s ease-in-out infinite; }
+  @keyframes mic { 50% { box-shadow: 0 0 0 5px rgba(194, 37, 37, .28); } }
+  #mic-note { padding: 0 10px 8px; color: #5b4a33; font-size: 13px; }
+  #send:disabled, #msg:disabled, #mic:disabled { opacity: .5; cursor: not-allowed; }
   #chat-error { padding: 0 10px 8px; color: #a51c1c; font-size: 13px; }
 
   /* 폰: 한 화면에 우주선(위)과 대화(아래)가 다 들어오게 하고, 페이지 전체는 스크롤하지 않는다 */
@@ -192,7 +196,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .crew img, .box.new, .room.blocked::before, #call { animation: none; }
+    .crew img, .box.new, .room.blocked::before, #call, #mic.on { animation: none; }
     .room.blocked::before { opacity: .8; }
   }
 </style>
@@ -228,8 +232,10 @@
     <div id="chat-head">승무원을 골라 주세요</div>
     <div id="chat-log"><div class="note">목록이나 우주선 안의 승무원을 누르면<br>그 칸의 최근 대화가 여기에 보입니다.</div></div>
     <div id="chat-error" role="alert" hidden></div>
+    <div id="mic-note" role="status" hidden></div>
     <form id="chat-form">
       <textarea id="msg" placeholder="승무원에게 보낼 말 (Enter로 보내기, Shift+Enter로 줄 바꿈)" aria-label="승무원에게 보낼 말" disabled></textarea>
+      <button id="mic" type="button" aria-pressed="false" aria-label="마이크로 말하기" title="마이크로 말하기" disabled>🎤</button>
       <button id="send" type="submit" disabled>보내기</button>
     </form>
   </aside>
@@ -522,6 +528,8 @@ function selectRoom() {
   $('chat-head').textContent = '단체방 · 승무원들이 새로 한 말 (보기 전용)';
   $('msg').disabled = true;
   $('send').disabled = true;
+  $('mic').disabled = true;
+  stopMic(false);
   $('msg').placeholder = '말을 걸려면 승무원을 골라 주세요';
   $('chat-log').replaceChildren(note('불러오는 중…'));
   loadRoom();
@@ -613,6 +621,8 @@ function selectUsage() {
   $('chat-head').textContent = '사용량';
   $('msg').disabled = true;
   $('send').disabled = true;
+  $('mic').disabled = true;
+  stopMic(false);
   $('msg').placeholder = '말을 걸려면 승무원을 골라 주세요';
   $('chat-log').replaceChildren(note('불러오는 중…'));
   loadUsage();
@@ -627,6 +637,8 @@ function updateChatHead() {
   const can = !!c.paneId;
   $('msg').disabled = !can;
   $('send').disabled = !can;
+  $('mic').disabled = !can;
+  if (!can) stopMic(false);
   $('msg').placeholder = can ? `${c.name}에게 보낼 말 (Enter로 보내기, Shift+Enter로 줄 바꿈)` : c.external ? '바깥에서 소식만 보내는 승무원이라 여기서는 말을 걸 수 없습니다' : '연결된 칸이 없어 보낼 수 없습니다';
 }
 
@@ -649,6 +661,7 @@ $('usage-btn').addEventListener('click', () => selectUsage());
 
 function selectCrew(id) {
   if (narrow()) setList(false, false);
+  stopMic(false);
   selected = id;
   said = [];
   lastText = null;
@@ -755,6 +768,7 @@ $('chat-form').addEventListener('submit', async (e) => {
   const text = $('msg').value.trim();
   const to = selected; // 보내는 동안 다른 승무원을 골라도 받는 이는 그대로다
   if (!text || !to || $('send').disabled) return;
+  stopMic(false);
   $('send').disabled = true;
   $('msg').value = '';
   showError('');
@@ -785,6 +799,74 @@ $('chat-form').addEventListener('submit', async (e) => {
 $('msg').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('chat-form').requestSubmit(); }
 });
+
+// 마이크: 브라우저의 음성 인식으로 말을 글로 바꿔 입력창에 넣는다. 잘못 알아들은 말이 바로 가지 않도록 보내기는 직접 누른다.
+// 말소리는 이 서버로 오지 않고 브라우저 회사의 음성 인식으로 간다.
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC_ERROR = {
+  'not-allowed': '마이크를 쓸 수 없습니다. 주소창 왼쪽의 아이콘을 눌러 마이크를 허용해 주세요.',
+  'service-not-allowed': '이 브라우저에서는 음성 인식을 쓸 수 없습니다. 크롬이나 엣지로 열어 주세요.',
+  'audio-capture': '마이크를 찾지 못했습니다. 마이크가 연결되어 있는지 봐 주세요.',
+  'no-speech': '말소리가 들리지 않았습니다. 마이크를 다시 누르고 말해 주세요.',
+  network: '음성 인식에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.',
+};
+let mic = null; // 듣는 중이면 음성 인식, 아니면 null
+function micNote(text) {
+  $('mic-note').hidden = !text;
+  $('mic-note').textContent = text;
+}
+function micOff() {
+  mic = null;
+  $('mic').classList.remove('on');
+  $('mic').setAttribute('aria-pressed', 'false');
+}
+// keep: 마지막으로 한 말까지 받아 적고 멈춘다. 아니면 바로 멈추고, 늦게 오는 말은 버린다.
+function stopMic(keep) {
+  if (!keep) micNote('');
+  if (!mic) return;
+  if (keep) return mic.stop();
+  const old = mic;
+  micOff();
+  old.abort();
+}
+$('mic').addEventListener('click', () => {
+  if (mic) return stopMic(true);
+  showError('');
+  if (!window.isSecureContext || !Speech) {
+    $('msg').focus();
+    return micNote(!window.isSecureContext ? '이 주소에서는 브라우저가 마이크를 막습니다. 폰 자판에 있는 마이크를 누르고 말해 주세요.' : '이 브라우저는 음성 인식을 지원하지 않습니다. 크롬이나 엣지로 열어 주세요.');
+  }
+  const rec = new Speech();
+  rec.lang = 'ko-KR';
+  rec.continuous = true;
+  rec.interimResults = true;
+  const before = $('msg').value.trim();
+  let problem = '';
+  rec.onresult = (e) => {
+    if (mic !== rec) return;
+    const heard = [...e.results].map((x) => x[0].transcript.trim()).filter(Boolean).join(' ');
+    $('msg').value = [before, heard].filter(Boolean).join(' ');
+    $('msg').scrollTop = $('msg').scrollHeight;
+  };
+  rec.onerror = (e) => { if (e.error !== 'aborted') problem = MIC_ERROR[e.error] || `음성 인식이 멈췄습니다 (${e.error}).`; };
+  rec.onend = () => {
+    if (mic !== rec) return;
+    micOff();
+    micNote(problem || ($('msg').value.trim() ? '맞게 적혔는지 보고 Enter나 보내기를 누르세요.' : ''));
+    $('msg').focus();
+  };
+  try {
+    rec.start();
+  } catch (e) {
+    return micNote(`마이크를 켜지 못했습니다: ${e.message}`);
+  }
+  mic = rec;
+  $('mic').classList.add('on');
+  $('mic').setAttribute('aria-pressed', 'true');
+  micNote('듣는 중입니다. 다 말했으면 마이크를 한 번 더 누르세요. (말소리는 브라우저 회사의 음성 인식으로 보내집니다. 크롬은 구글입니다.)');
+});
+// 듣는 중에 직접 고쳐 쓰기 시작하면 받아 적기를 멈춘다.
+$('msg').addEventListener('input', () => stopMic(false));
 
 // 새 대화: herdr에 새 칸을 열고 설정에서 고른 AI(newChatAgent)를 실행해, '새 대화'를 맡은 승무원(설정의 newChat)에게 붙인다.
 $('new-chat').addEventListener('click', async () => {
