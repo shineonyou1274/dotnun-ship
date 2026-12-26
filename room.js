@@ -92,12 +92,19 @@ function observe(member, paneId, text, settled) {
 }
 
 // 이 화면의 입력창으로 보낸 글은 바로 올리고, 나중에 칸 출력에서 다시 보여도 또 올리지 않는다.
-function sent(member, paneId, text) {
+function echo(paneId, text) {
   const list = echoes.get(paneId) || [];
   list.push(squash(text));
   if (list.length > 20) list.shift();
   echoes.set(paneId, list);
+}
+function sent(member, paneId, text) {
+  echo(paneId, text);
   add(member, paneId, 'captain', text);
+}
+// 여러 승무원에게 한꺼번에 보낸 글은 한 번만 올린다.
+function sentAll(members, text) {
+  add({ id: null, name: members.map((m) => m.name).join(', '), sprite: null }, null, 'captain', text);
 }
 
 // 닫힌 칸의 기억을 지운다.
@@ -108,4 +115,4 @@ function prune(livePaneIds) {
 
 const since = (n) => messages.filter((m) => m.n > n);
 
-module.exports = { observe, sent, prune, since };
+module.exports = { observe, echo, sent, sentAll, prune, since };

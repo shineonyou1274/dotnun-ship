@@ -169,6 +169,13 @@
   #mic { flex: none; width: 46px; padding: 0; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; font: inherit; font-size: 20px; cursor: pointer; }
   #mic.on { background: #c22525; border-color: #c22525; animation: mic 1.2s ease-in-out infinite; }
   @keyframes mic { 50% { box-shadow: 0 0 0 5px rgba(194, 37, 37, .28); } }
+  #room-to { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 8px 0; border-top: 1px solid #dccfb8; font-size: 13px; }
+  #room-to[hidden] { display: none; }
+  #room-to:not([hidden]) ~ #chat-form { border-top: 0; }
+  #room-to button { padding: 4px 10px; border-radius: 999px; border: 1px solid #c9b99b; background: #fff; color: #6b5a48; font: inherit; cursor: pointer; }
+  #room-to button[aria-pressed="true"] { background: #e3d6bc; border-color: #3a5fae; color: #2b2520; font-weight: bold; }
+  #room-to button.busy { border-style: dashed; font-weight: normal; }
+  #room-to button:focus-visible { outline: 2px solid #3a5fae; outline-offset: 1px; }
   #mic-note { padding: 0 10px 8px; color: #5b4a33; font-size: 13px; }
   #send:disabled, #msg:disabled, #mic:disabled { opacity: .5; cursor: not-allowed; }
   #chat-error { padding: 0 10px 8px; color: #a51c1c; font-size: 13px; }
@@ -231,6 +238,7 @@
     <div id="crew-list"></div>
     <div id="chat-head">승무원을 골라 주세요</div>
     <div id="chat-log"><div class="note">목록이나 우주선 안의 승무원을 누르면<br>그 칸의 최근 대화가 여기에 보입니다.</div></div>
+    <div id="room-to" role="group" aria-label="받을 승무원" hidden></div>
     <div id="chat-error" role="alert" hidden></div>
     <div id="mic-note" role="status" hidden></div>
     <form id="chat-form">
@@ -448,8 +456,67 @@ function renderProjects(projects) {
   sel.hidden = projects.length === 0;
 }
 
-// ---------- 단체방: 승무원들이 각자 한 말을 시간순으로 모아 본다 (보기 전용) ----------
+// ---------- 단체방: 승무원들이 각자 한 말을 시간순으로 모아 보고, 쉬는 승무원 모두에게 한 번에 말한다 ----------
 const ROOM = '@room';
+const roomOff = new Set(); // 받을 승무원에서 뺀 승무원
+const canHear = (c) => ['idle', 'done'].includes(c.status); // 하던 일에 말이 섞이지 않게 쉬는 승무원에게만 보낸다
+const roomTargets = () => crewNow.filter((c) => c.paneId && !roomOff.has(c.id));
+let roomToKey = '';
+function updateRoomForm() {
+  const all = crewNow.filter((c) => c.paneId);
+  const n = roomTargets().filter(canHear).length;
+  const key = JSON.stringify(all.map((c) => [c.id, c.name, c.statusKo, canHear(c), roomOff.has(c.id)]));
+  if (key !== roomToKey) {
+    roomToKey = key;
+    const focused = document.activeElement && document.activeElement.dataset.to;
+    $('room-to').replaceChildren(all.length ? '받을 승무원' : '연결된 승무원이 없습니다.', ...all.map((c) => {
+      const on = !roomOff.has(c.id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.to = c.id;
+      b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('busy', !canHear(c));
+      b.textContent = (on ? '✓ ' : '') + c.name + (canHear(c) ? '' : ` · ${c.statusKo}`);
+      b.title = !on ? '누르면 다시 받습니다' : canHear(c) ? '누르면 뺍니다' : '쉬는 중이 아니어서 이번 말은 건너뜁니다';
+      b.addEventListener('click', () => { if (!roomOff.delete(c.id)) roomOff.add(c.id); updateRoomForm(); });
+      return b;
+    }));
+    if (focused) { const b = [...$('room-to').children].find((x) => x.dataset.to === focused); if (b) b.focus(); }
+  }
+  $('chat-head').textContent = '단체방 · 여기에 쓰면 고른 승무원 모두에게 갑니다';
+  $('msg').disabled = $('mic').disabled = !all.length;
+  if (!all.length) stopMic(false);
+  $('send').disabled = !n || roomSending;
+  $('send').textContent = n ? `${n}명에게 보내기` : '보내기';
+  $('msg').placeholder = n ? '모두에게 보낼 말' : '지금 받을 승무원이 없습니다';
+}
+let roomSending = false;
+async function sendRoom(text) {
+  const to = roomTargets().map((c) => c.id);
+  stopMic(false);
+  roomSending = true;
+  $('send').disabled = true;
+  $('msg').value = '';
+  showError('');
+  try {
+    const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ crew: to, text }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || '보내지 못했습니다.');
+    const missed = data.missed.map((m) => `${m.name}(${m.reason})`).join(', ');
+    if (!data.sent.length) throw new Error(missed || '받을 승무원이 없습니다.');
+    if (missed) showError(`못 받은 승무원: ${missed}`);
+    if (selected === ROOM) { $('chat-log').scrollTop = $('chat-log').scrollHeight; loadRoom(); }
+  } catch (err) {
+    const back = selected === ROOM && !$('msg').value;
+    if (back) $('msg').value = text;
+    showError(`단체방에서 보내지 못했습니다: ${err.message}` + (back ? '' : `\n못 보낸 글: ${text}`));
+  } finally {
+    roomSending = false;
+    updateChatHead();
+    if (narrow() || matchMedia('(pointer: coarse)').matches) $('msg').blur();
+    else $('msg').focus();
+  }
+}
 let roomAfter = 0;
 const hhmm = (at) => new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 function roomRow(m) {
@@ -525,12 +592,8 @@ function selectRoom() {
   showError('');
   document.querySelectorAll('.room').forEach((r) => r.classList.remove('selected'));
   renderCrewList(crewNow);
-  $('chat-head').textContent = '단체방 · 승무원들이 새로 한 말 (보기 전용)';
-  $('msg').disabled = true;
-  $('send').disabled = true;
-  $('mic').disabled = true;
   stopMic(false);
-  $('msg').placeholder = '말을 걸려면 승무원을 골라 주세요';
+  updateChatHead();
   $('chat-log').replaceChildren(note('불러오는 중…'));
   loadRoom();
 }
@@ -631,6 +694,9 @@ function selectUsage() {
 function updateChatHead() {
   $('room-btn').setAttribute('aria-pressed', String(selected === ROOM));
   $('usage-btn').setAttribute('aria-pressed', String(selected === USAGE));
+  $('room-to').hidden = selected !== ROOM;
+  if (selected === ROOM) return updateRoomForm();
+  $('send').textContent = '보내기';
   const c = crewNow.find((x) => x.id === selected);
   if (!c) return;
   $('chat-head').textContent = c.external ? `${c.name} · ${c.agentLabel} · ${c.statusKo}` : c.paneId ? `${c.name} · ${c.agentLabel} ${c.paneId} · ${c.statusKo}` : `${c.name} · ${c.agentLabel} · 대기 중`;
@@ -768,6 +834,7 @@ $('chat-form').addEventListener('submit', async (e) => {
   const text = $('msg').value.trim();
   const to = selected; // 보내는 동안 다른 승무원을 골라도 받는 이는 그대로다
   if (!text || !to || $('send').disabled) return;
+  if (to === ROOM) return sendRoom(text);
   stopMic(false);
   $('send').disabled = true;
   $('msg').value = '';

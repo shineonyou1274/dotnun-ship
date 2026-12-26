@@ -1,7 +1,7 @@
 // 점눈 우주선 연결 서버
 // herdr 상태를 주기적으로 읽고, 바뀔 때마다 웹소켓으로 내보낸다.
-// herdr에 쓰는 일은 채팅 입력창(/api/send), '새 대화' 버튼(/api/new-chat), '한도 확인' 버튼(/api/limits) 셋뿐이고,
-// 나머지(단체방, 오늘 쓴 토큰 포함)는 모두 읽기다.
+// herdr에 쓰는 일은 채팅 입력창(/api/send, 단체방 포함), '새 대화' 버튼(/api/new-chat), '한도 확인' 버튼(/api/limits) 셋뿐이고,
+// 나머지(단체방 모아 보기, 오늘 쓴 토큰 포함)는 모두 읽기다.
 //
 //   node server.js          실제 herdr 읽기
 //   node server.js --demo   herdr 없이 가짜 상태로 화면만 확인
@@ -156,12 +156,13 @@ async function handleApi(req, res, url, query) {
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     if (!text) return json(res, 400, { error: '보낼 글이 비어 있습니다.' });
     if (text.length > MAX_TEXT) return json(res, 400, { error: `글이 너무 깁니다 (최대 ${MAX_TEXT}자).` });
+    if (Array.isArray(body.crew)) return sendToMany(res, body.crew, text);
     const paneId = crew.paneOf(body.crew);
     if (!paneId) return json(res, 409, { error: '이 승무원에게 연결된 칸이 없습니다.' });
     // 설정 화면에 글을 보내면 Enter가 눌려 아무 항목이나 골라질 수 있다.
     if (current && current.zones.some((z) => z.id === paneId && z.setup)) return json(res, 409, { error: explain({ code: 'agent_not_ready' }) });
     try {
-      await sendPrompt(SESSION, paneId, text); // herdr에 쓰는 유일한 곳
+      await sendPrompt(SESSION, paneId, text);
       const who = current && current.crew.find((c) => c.id === body.crew);
       if (who) room.sent(who, paneId, text);
       console.log(new Date().toLocaleTimeString('ko-KR'), `보냄 → ${body.crew} (${paneId}): ${text.slice(0, 60)}`);
@@ -267,6 +268,32 @@ async function handleApi(req, res, url, query) {
   json(res, 404, { error: '없는 주소입니다.' });
 }
 let opening = false;
+
+// 단체방 입력창: 고른 승무원 가운데 쉬고 있는 승무원에게만 같은 글을 보낸다.
+// 일하는 중이거나 함장의 답을 기다리는 칸에 보내면 하던 일에 글이 섞이므로 건너뛰고, 누가 왜 못 받았는지 돌려준다.
+async function sendToMany(res, ids, text) {
+  if (asking) return json(res, 503, { error: '한도를 확인하는 중입니다. 잠시 뒤에 다시 보내 주세요.' });
+  const got = [];
+  const missed = [];
+  await Promise.all([...new Set(ids)].map(async (id) => {
+    const c = current && current.crew.find((x) => x.id === id);
+    if (!c) return;
+    if (!c.paneId) return missed.push({ crew: c.id, name: c.name, reason: '연결된 칸 없음' });
+    if (!['idle', 'done'].includes(c.status)) return missed.push({ crew: c.id, name: c.name, reason: c.statusKo });
+    try {
+      await sendPrompt(SESSION, c.paneId, text);
+      room.echo(c.paneId, text);
+      got.push(c);
+    } catch (e) {
+      missed.push({ crew: c.id, name: c.name, reason: explain(e) });
+    }
+  }));
+  if (got.length) {
+    room.sentAll(got, text);
+    console.log(new Date().toLocaleTimeString('ko-KR'), `단체방에서 보냄 → ${got.map((c) => `${c.id} (${c.paneId})`).join(', ')}: ${text.slice(0, 60)}`);
+  }
+  return json(res, 200, { sent: got.map((c) => c.id), missed });
+}
 
 // 한도 확인: 쉬고 있는 칸에 사용량을 보여 달라는 명령을 보내고, 나온 화면을 읽는다.
 // 화면을 덮는 창이 뜨는 에이전트는 아래로 내려 나머지도 읽은 뒤 Esc로 창을 닫는다.
