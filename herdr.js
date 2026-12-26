@@ -218,7 +218,7 @@ async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' })
   }
 }
 
-module.exports = { readState, readPane, sendPrompt, sendKeys, openAgentPane, STATUS_KO, SHIP_WORKSPACE };
+module.exports = { readState, readPane, sendPrompt, sendKeys, openAgentPane, STATUS_KO, SETUP_SCREEN, SHIP_WORKSPACE };
 
 // 직접 실행하면 한 번 읽어서 글자로 찍는다:  node herdr.js [세션이름]
 if (require.main === module) {

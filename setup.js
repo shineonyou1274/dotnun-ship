@@ -122,9 +122,9 @@ async function main() {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + '\n');
   console.log('\ncrew.config.json에 저장했습니다. 나중에 이 파일을 직접 고쳐도 됩니다.');
   console.log('\n켜는 방법');
-  const win = process.platform === 'win32';
-  console.log(`   이 PC에서만 보기 : ${win ? 'start.cmd 를 두 번 누르기' : 'npm start'}  → http://127.0.0.1:4317`);
-  console.log(`   폰에서도 보기    : ${win ? 'start-phone.cmd 를 두 번 누르기' : 'npm run start:phone'} (테일스케일이 켜져 있어야 합니다)\n`);
+  const ext = { win32: 'cmd', darwin: 'command' }[process.platform]; // 두 번 눌러 켜는 파일
+  console.log(`   이 PC에서만 보기 : ${ext ? `start.${ext} 를 두 번 누르기` : 'npm start'}  → http://127.0.0.1:4317`);
+  console.log(`   폰에서도 보기    : ${ext ? `start-phone.${ext} 를 두 번 누르기` : 'npm run start:phone'} (테일스케일이 켜져 있어야 합니다)\n`);
 }
 
 if (process.argv.length > 2) {

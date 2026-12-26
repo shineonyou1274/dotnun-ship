@@ -15,6 +15,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const DEMO = process.argv.includes('--demo');
 const { readState, readPane, sendPrompt, sendKeys, openAgentPane } = DEMO ? require('./demo') : require('./herdr');
+const { SETUP_SCREEN, STATUS_KO } = require('./herdr');
 const crew = require('./crew');
 const room = require('./room');
 const { toBubbles } = require('./bubbles');
@@ -157,6 +158,8 @@ async function handleApi(req, res, url, query) {
     if (text.length > MAX_TEXT) return json(res, 400, { error: `글이 너무 깁니다 (최대 ${MAX_TEXT}자).` });
     const paneId = crew.paneOf(body.crew);
     if (!paneId) return json(res, 409, { error: '이 승무원에게 연결된 칸이 없습니다.' });
+    // 설정 화면에 글을 보내면 Enter가 눌려 아무 항목이나 골라질 수 있다.
+    if (current && current.zones.some((z) => z.id === paneId && z.setup)) return json(res, 409, { error: explain({ code: 'agent_not_ready' }) });
     try {
       await sendPrompt(SESSION, paneId, text); // herdr에 쓰는 유일한 곳
       const who = current && current.crew.find((c) => c.id === body.crew);
@@ -381,6 +384,42 @@ function diff(prev, next) {
   return changes;
 }
 
+// 터미널은 처음 설정·로그인·폴더 확인 화면을 '쉬는 중'으로 알려 주기도 한다.
+// 그 칸의 화면을 읽어(읽기만 한다) 사람의 답을 기다리는 것이면 '막힘'으로 바꿔 함장을 부른다.
+// 설정 화면이 아닌 채로 10초가 지난 칸은 준비된 것으로 보고 더 읽지 않는다.
+const SETUP_LOOK_MS = 2000;
+const setupLooks = new Map(); // 터미널 id와 AI 종류 → { at, cleanSince, setup, done }
+async function lookForSetup(z) {
+  const key = `${z.terminalId}|${z.agent}`;
+  const look = setupLooks.get(key) || { at: 0, cleanSince: 0, setup: false, done: false };
+  setupLooks.set(key, look);
+  const now = Date.now();
+  if (look.done || now - look.at < SETUP_LOOK_MS) return look.setup;
+  look.at = now;
+  try {
+    look.setup = SETUP_SCREEN.test(await readPane(SESSION, z.id, 200, 'visible'));
+    // 대화하다가 같은 말이 나온 것은 설정 화면이 아니다 (번호 고르기는 대화로 치지 않는다).
+    if (look.setup) look.setup = !toBubbles(await readStyled(z.id), z.agent).some((b) => b.who === 'captain' && !/^\d+\./.test(b.text));
+  } catch {
+    return look.setup; // 읽지 못했으면 다음에 다시 본다
+  }
+  if (look.setup) look.cleanSince = 0;
+  else if (!look.cleanSince) look.cleanSince = now;
+  else if (now - look.cleanSince > 10000) look.done = true;
+  return look.setup;
+}
+async function markSetup(read) {
+  if (DEMO || !read.herdr.running) return;
+  const live = new Set(read.zones.map((z) => `${z.terminalId}|${z.agent}`));
+  for (const key of setupLooks.keys()) if (!live.has(key)) setupLooks.delete(key);
+  await Promise.all(read.zones.map(async (z) => {
+    if (!z.agent || !['idle', 'done', 'unknown'].includes(z.status) || !(await lookForSetup(z))) return;
+    read.counts[z.status === 'unknown' ? 'other' : 'resting']--;
+    read.counts.blocked++;
+    Object.assign(z, { status: 'blocked', statusKo: STATUS_KO.blocked, setup: true });
+  }));
+}
+
 let polling = false;
 let misses = 0; // 터미널 상태를 잇달아 못 읽은 횟수
 async function poll() {
@@ -391,6 +430,7 @@ async function poll() {
     // 한두 번 못 읽은 것으로 승무원을 모두 떼어 내지 않는다. 세 번 잇달아 못 읽으면 꺼진 것으로 본다.
     misses = read.herdr.running ? 0 : misses + 1;
     if (misses && misses < 3 && current && current.herdr.running) return;
+    await markSetup(read);
     const next = { ...read, ...crew.update(read) };
     const key = JSON.stringify(next);
     if (key !== currentKey) {

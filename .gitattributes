@@ -1,3 +1,5 @@
 # 윈도우용 실행 파일은 어디서 받아도 윈도우 줄바꿈으로 나가게 한다
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+# 맥용 실행 파일은 줄바꿈이 바뀌면 돌지 않는다
+*.command text eol=lf

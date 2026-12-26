@@ -27,6 +27,8 @@
 
 **git은 없어도 됩니다.** ZIP으로 받으면 됩니다. Node.js, herdr, 테일스케일이 없으면 `install.cmd`가 하나씩 물어보고 설치합니다. 이미 쓰는 AI 도구가 있다면 [AI에게 설치를 맡길](#ai에게-설치-맡기기) 수도 있습니다.
 
+맥을 쓴다면 [맥 설치 방법](#맥)을 보세요.
+
 ## AI에게 설치 맡기기
 
 PC에서 명령을 실행할 수 있는 AI 도구(Claude Code, Codex 등)가 이미 있다면, 아래 글을 그대로 복사해 붙여넣으세요. 웹 채팅창의 AI는 PC에 설치할 수 없습니다.
@@ -106,7 +108,30 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 4. 메인 AI와 승무원 이름을 물어보고 `crew.config.json`에 저장합니다.
 5. 지금 켤지 물어봅니다. Enter를 누르면 우주선이 켜지고 브라우저가 열립니다.
 
-### 맥·리눅스
+### 맥
+
+맥에서는 시연 화면까지 확인했습니다. 진짜 herdr와 AI를 연결하는 것, 아래 `.command` 파일을 맥에서 실행하는 것은 아직 확인하지 못했습니다.
+
+터미널 앱을 열고(⌘+스페이스 → `터미널` → Enter) 아래를 한 줄씩 붙여넣습니다. 내려받기, 압축 풀기, 설치 도우미 실행을 차례로 합니다.
+
+```bash
+cd ~
+curl -L -o dotnun-ship.zip https://github.com/shineonyou1274/dotnun-ship/archive/refs/heads/main.zip
+unzip dotnun-ship.zip
+cd dotnun-ship-main
+bash install.command
+```
+
+설치 도우미가 하는 일은 윈도우와 같습니다. 다만 Node.js는 Homebrew(맥용 프로그램 설치 도구)가 있을 때만 대신 설치하고, 없으면 받을 곳을 알려 줍니다. 테일스케일은 받을 곳만 알려 줍니다.
+
+다음부터는 사용자 폴더의 `dotnun-ship-main` 폴더에서 `start.command`를 두 번 누릅니다. 폰에서도 보려면 `start-phone.command`를 누릅니다.
+
+**"열 수 없음" 창이 뜨면**: 브라우저로 받은 파일은 맥이 두 번 눌러 여는 것을 막을 수 있습니다. 보안 설정을 풀지 말고 창을 닫은 뒤, 터미널에 `bash `(뒤에 한 칸 띄움)를 치고 `start.command` 파일을 터미널 창으로 끌어다 놓은 다음 Enter를 누르세요.
+
+<a id="맥에서-herdr가-멈출-때"></a>
+**맥에서 herdr가 멈출 때**: 브라우저로 직접 받은 herdr 파일은 맥이 실행을 막을 수 있습니다. 보안 설정을 풀지 말고 막힌 파일을 지운 뒤, [공식 안내](https://herdr.dev/docs/install/)의 방법으로 다시 설치하세요. Homebrew가 있으면 `brew install herdr`, 없으면 `curl -fsSL https://herdr.dev/install.sh | sh`입니다. `herdr --version`을 쳐서 버전이 나오면 됩니다.
+
+### 리눅스
 
 아직 시험하지 못했습니다. herdr와 테일스케일을 각 공식 사이트의 안내대로 먼저 설치한 뒤, 폴더에서 아래를 실행합니다.
 
@@ -117,6 +142,8 @@ npm run setup
 
 ## 3. 켜고 쓰기
 
+맥에서는 `start.cmd` 대신 `start.command`, `start-phone.cmd` 대신 `start-phone.command`를 누릅니다.
+
 | 두 번 누를 파일 | 뜻 | 주소 |
 |---|---|---|
 | `start.cmd` | 이 PC에서만 보기 | http://127.0.0.1:4317 |
@@ -124,7 +151,7 @@ npm run setup
 
 1. `start.cmd`를 두 번 누릅니다. herdr가 꺼져 있으면 새 창으로 켜 주고, 준비되면 브라우저를 엽니다. 검은 창 두 개(herdr, 우주선 서버)는 닫지 말고 두세요.
 2. 화면에서 AI와 폴더를 고르고 **＋ 새 대화**를 누릅니다. 30초쯤 걸릴 수 있습니다.
-3. AI를 처음 켜면 화면 색 고르기, 로그인, "이 폴더를 믿나요?"를 물어봅니다. 그러면 우주선이 어느 칸인지 알려 줍니다. herdr 창의 '점눈 우주선' 작업 공간에서 그 칸을 열어 직접 답해 주세요. 한 번 답하면 다음부터는 바로 대화할 수 있습니다.
+3. AI를 처음 켜면 화면 색 고르기, 로그인, "이 폴더를 믿나요?"를 물어봅니다. 그러면 승무원이 함장을 부르고, 우주선이 어느 칸인지 알려 줍니다. herdr 창의 '점눈 우주선' 작업 공간에서 그 칸을 열어 직접 답해 주세요. 한 번 답하면 다음부터는 바로 대화할 수 있습니다.
 4. 승무원을 누르고 말을 걸어 보세요.
 
 herdr 칸에서 직접 `claude`, `codex` 같은 명령으로 켠 AI도 승무원으로 나타납니다.
@@ -137,6 +164,12 @@ herdr나 AI 도구 없이 [Node.js](https://nodejs.org) 18 이상만 있으면 �
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File start.ps1 -Demo
+```
+
+맥에서는 이 폴더에서 연 터미널에 아래를 넣습니다.
+
+```bash
+bash start.command --demo
 ```
 
 ### 명령으로 켜기
@@ -242,6 +275,7 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:4318/api/crew/dalcong/stat
 ## 시험한 환경
 
 - 윈도우 11, Node.js 22, herdr 0.9.5
+- 맥: 시연 화면과, 흉내 낸 herdr를 붙인 실제 모드(새 대화, 글 보내기, 이름 바꾸기)까지. 진짜 herdr·AI 연결, 폰에서 보기, `.command` 파일은 아직 확인하지 못했습니다.
 - herdr의 버전이 바뀌면 연결 방식이 달라져 동작하지 않을 수 있습니다.
 
 ## 폴더 구성
@@ -260,6 +294,7 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:4318/api/crew/dalcong/stat
 | `setup.js` | 처음 설정 |
 | `install.cmd`, `install.ps1` | 윈도우 설치 도우미 |
 | `start.cmd`, `start-phone.cmd`, `start.ps1` | 윈도우에서 두 번 눌러 켜기 |
+| `install.command`, `start.command`, `start-phone.command` | 맥에서 설치하고 켜기 |
 | `public/ship.html` | 우주선 화면 |
 | `public/text.html` | 글자 확인 화면 |
 | `images/` | 우주선 그림(`ship.png`), 잘라 둔 승무원 그림(`cut/`), README 맨 위의 화면 사진(`preview.png`). 그림은 이 저장소 주인이 직접 만들었습니다 |
