@@ -12,7 +12,7 @@
 
   /* 우주선: ship.png(1448x1086) 비율을 유지하고, 안의 위치는 모두 %로 잡는다 */
   #layout { display: flex; height: 100vh; }
-  #stage { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  #stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
   #ship { position: relative; margin: 0 auto; width: min(100%, calc((100vh - 64px) * 1448 / 1086));
           aspect-ratio: 1448 / 1086; background: url(/images/ship.png) center / 100% 100%;
           container-type: inline-size; overflow: hidden; }
@@ -65,7 +65,7 @@
   .room.selected .tag { border-color: #3a5fae; box-shadow: 0 0 0 .25cqw rgba(58, 95, 174, .45); }
 
   /* 함장실 알림 */
-  #call { position: absolute; right: 6%; bottom: 14%; max-width: 46%; padding: .5cqw 1cqw; border-radius: 1cqw;
+  #call { position: absolute; right: 6%; bottom: 14%; max-width: 54%; word-break: keep-all; text-wrap: balance; padding: .5cqw 1cqw; border-radius: 1cqw;
           font-size: 1.3cqw; font-weight: bold; background: #c22525; color: #fff; border: .2cqw solid #ffd9d9;
           animation: alarm-text 1s steps(2) infinite; }
   @keyframes alarm-text { 50% { background: #8f1515; } }
@@ -123,7 +123,7 @@
   #list-toggle { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524;
                  font: inherit; cursor: pointer; white-space: nowrap; }
   #list-toggle:focus-visible { outline: 2px solid #3a5fae; outline-offset: 2px; }
-  #crew-list { display: flex; flex-direction: column; border-bottom: 1px solid #dccfb8; flex: none; max-height: 40%; overflow-y: auto; }
+  #crew-list { display: flex; flex-direction: column; border-bottom: 1px solid #dccfb8; flex: 0 100 auto; min-height: 104px; max-height: 40%; overflow-y: auto; }
   #crew-list[hidden] { display: none; }
   #crew-list .item { display: flex; border-bottom: 1px solid #ebe1cf; }
   #crew-list button { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 0;
@@ -180,6 +180,86 @@
   #send:disabled, #msg:disabled, #mic:disabled { opacity: .5; cursor: not-allowed; }
   #chat-error { padding: 0 10px 8px; color: #a51c1c; font-size: 13px; }
 
+  /* 모델 이름표와 남은 사용량 */
+  .model { display: inline-block; max-width: 100%; padding: 0 7px; border-radius: 999px; background: #e8e2f5; color: #4d3b86; font-size: 11px;
+           font-weight: normal; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  #crew-list .who .top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #crew-list .who .top b { white-space: nowrap; }
+  #crew-list .who .top small { flex: 1; min-width: 0; }
+  #crew-list .who .dot { margin-left: auto; }
+  #crew-list .who .model { min-width: 0; }
+  .gauges { display: flex; flex: none; gap: 5px; }
+  .ring { --left: 0; --c: #2f8f57; position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+          background: conic-gradient(var(--c) calc(var(--left) * 1%), #dccfb8 0); font-size: 10px; line-height: 1; color: #3d2f22; }
+  .ring::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #fffaf0; }
+  .ring span { position: relative; }
+  .ring.low { --c: #d98a1f; } .ring.out { --c: #c22525; }
+  .gauge-none { font-size: 11px; color: #6b5a48; }
+  #chat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  #chat-head .left { flex-basis: 100%; font-size: 12px; font-weight: normal; color: #5b4a33; }
+
+  /* 결재함 */
+  #approve-btn { position: absolute; right: 14px; top: 14px; z-index: 6; padding: 8px 14px; border-radius: 999px; border: 2px solid #ffd9d9;
+                 background: #c22525; color: #fff; font: inherit; font-weight: bold; cursor: pointer; box-shadow: 0 3px 12px rgba(0, 0, 0, .35); }
+  #approve-btn[hidden], #result[hidden], #approve-here[hidden] { display: none; }
+  #approve-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #chat-log { min-height: 110px; }
+  #approve-here { flex: 0 1 auto; min-height: 120px; max-height: 46%; overflow-y: auto; padding: 8px; border-top: 1px solid #dccfb8; display: flex; flex-direction: column; gap: 8px; }
+  .ask { border: 2px solid #c9a24a; }
+  .ask.force { border-color: #c22525; }
+  .ask h3 { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+  .ask h3 small { display: inline; font-weight: normal; }
+  .ask dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .ask dt { color: #6b5a48; } .ask dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .ask pre { margin: 6px 0; padding: 7px 9px; border-radius: 8px; background: #2b2f4a; color: #f3efe6; font: 12px/1.5 Consolas, Menlo, monospace;
+             white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow-y: auto; }
+  .ask .danger { color: #a51c1c; font-weight: bold; }
+  .ask .acts { display: flex; gap: 8px; margin-top: 6px; }
+  .ask .acts button { flex: 1; min-height: 40px; padding: 6px 10px; border-radius: 8px; font: inherit; font-weight: bold; cursor: pointer; }
+  .ask .no { border: 1px solid #c9b99b; background: #fff; color: #4a3524; }
+  .ask .yes { border: 0; background: #3a5fae; color: #fff; }
+  .ask.force .yes { background: #c22525; }
+  .ask button:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* 결과물 */
+  #result { flex: none; border-top: 1px solid #dccfb8; font-size: 13px; }
+  #result summary { padding: 8px 12px; cursor: pointer; font-weight: bold; }
+  #result summary small { font-weight: normal; color: #6b5a48; }
+  #result .files { max-height: 30vh; overflow-y: auto; padding: 0 8px 8px; }
+  #result .file { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-top: 1px solid #ebe1cf; background: none;
+                  font: inherit; color: inherit; text-align: left; }
+  #result button.file { cursor: pointer; }
+  #result button.file:hover { background: #efe6d4; }
+  #result .file .path { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #result .file small, #result .hint { color: #6b5a48; }
+  #result .hint { display: block; padding: 4px 8px 0; }
+  .kind { flex: none; padding: 0 7px; border-radius: 999px; font-size: 11px; background: #d9e3f8; color: #2f4f96; }
+  .kind.new { background: #d5efdd; color: #1f6a3d; } .kind.gone { background: #f8d2d2; color: #a51c1c; }
+  .plus { color: #1f6a3d; } .minus { color: #a51c1c; } .nums { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #result button:focus-visible, #result summary:focus-visible, .ask button:focus-visible, #viewer button:focus-visible { outline: 2px solid #3a5fae; outline-offset: -2px; }
+
+  /* 미리 보기 창 */
+  #viewer { width: min(920px, 94vw); height: min(86vh, 900px); height: min(86dvh, 900px); padding: 0; border: 2px solid #c9a24a; border-radius: 16px; background: #f7f1e6; color: #3d2f22; overflow: hidden; }
+  #viewer::backdrop { background: rgba(12, 16, 45, .7); }
+  #viewer .in { height: 100%; display: flex; flex-direction: column; }
+  #viewer header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #dccfb8; }
+  #viewer header b { flex: 1; min-width: 140px; overflow-wrap: anywhere; }
+  #viewer header button { padding: 6px 12px; border-radius: 8px; border: 1px solid #c9b99b; background: #fff; color: #4a3524; font: inherit; cursor: pointer; }
+  #viewer header button[aria-pressed="true"] { background: #e3d6bc; border-color: #3a5fae; font-weight: bold; }
+  #v-body { flex: 1; min-height: 0; overflow: auto; background: #fff; color: #2b2520; }
+  #v-body > pre { margin: 0; padding: 12px; font: 13px/1.55 Consolas, Menlo, "Malgun Gothic", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #v-body > img { display: block; max-width: 100%; margin: 0 auto; }
+  #v-body > iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+  .dl { display: grid; grid-template-columns: 44px 16px 1fr; font: 13px/1.55 Consolas, Menlo, "Malgun Gothic", monospace; }
+  .dl i { text-align: right; padding-right: 6px; color: #75695b; font-style: normal; user-select: none; }
+  .dl span { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+  .dl.add { background: #e2f5e7; } .dl.del { background: #fbe3e3; }
+  .dl.gap { background: #efe9dc; color: #6b5a48; }
+  .md { padding: 14px 18px; line-height: 1.7; overflow-wrap: anywhere; }
+  .md pre { padding: 10px; border-radius: 8px; background: #f3efe6; white-space: pre-wrap; }
+  .md code { background: #f3efe6; border-radius: 4px; padding: 0 4px; } .md blockquote { margin: 8px 0; padding: 2px 12px; border-left: 4px solid #c9a24a; color: #5b4a33; }
+  .md table { border-collapse: collapse; } .md td, .md th { border: 1px solid #dccfb8; padding: 4px 8px; }
+
   /* 폰: 한 화면에 우주선(위)과 대화(아래)가 다 들어오게 하고, 페이지 전체는 스크롤하지 않는다 */
   @media (max-width: 900px) {
     #layout { flex-direction: column; height: 100vh; height: 100dvh; }
@@ -198,12 +278,13 @@
     #new-chat, #room-btn, #usage-btn, #list-toggle { padding: 6px 9px; }
     #new-proj, #new-kind { max-width: 96px; }
     #chat-head { padding: 5px 10px; font-size: 13px; }
+    #approve-btn { right: 8px; top: 8px; padding: 6px 12px; font-size: 14px; }
     #chat-log { padding: 8px; }
     #msg { height: 44px; font-size: 16px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .crew img, .box.new, .room.blocked::before, #call, #mic.on { animation: none; }
+    #approve-btn, .crew img, .box.new, .room.blocked::before, #call, #mic.on { animation: none; }
     .room.blocked::before { opacity: .8; }
   }
 </style>
@@ -224,6 +305,8 @@
     <div id="off" hidden></div>
   </div>
 
+  <button id="approve-btn" type="button" hidden></button>
+
   <footer>
     <span>연결 서버: <b id="conn" class="bad">연결 중…</b></span>
     <span>터미널: <b id="herdr">-</b></span>
@@ -238,16 +321,23 @@
     <div id="crew-list"></div>
     <div id="chat-head">승무원을 골라 주세요</div>
     <div id="chat-log"><div class="note">목록이나 우주선 안의 승무원을 누르면<br>그 칸의 최근 대화가 여기에 보입니다.</div></div>
+    <div id="approve-here" role="group" aria-label="이 승무원의 결재" hidden></div>
+    <details id="result" hidden></details>
     <div id="room-to" role="group" aria-label="받을 승무원" hidden></div>
     <div id="chat-error" role="alert" hidden></div>
     <div id="mic-note" role="status" hidden></div>
     <form id="chat-form">
-      <textarea id="msg" placeholder="승무원에게 보낼 말 (Enter로 보내기, Shift+Enter로 줄 바꿈)" aria-label="승무원에게 보낼 말" disabled></textarea>
+      <textarea id="msg" placeholder="승무원에게 보낼 말" title="Enter로 보내기, Shift+Enter로 줄 바꿈" aria-label="승무원에게 보낼 말" disabled></textarea>
       <button id="mic" type="button" aria-pressed="false" aria-label="마이크로 말하기" title="마이크로 말하기" disabled>🎤</button>
       <button id="send" type="submit" disabled>보내기</button>
     </form>
   </aside>
 </div>
+
+<dialog id="viewer" aria-labelledby="v-name"><div class="in">
+  <header><b id="v-name"></b><button id="v-look" type="button">내용</button><button id="v-diff" type="button">바뀐 곳</button><button id="v-close" type="button">닫기</button></header>
+  <div id="v-body" tabindex="0"></div>
+</div></dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -322,14 +412,16 @@ function render(s) {
   }
   for (const [id, el] of crewEls) if (!live.has(id)) { el.wrap.remove(); el.tag.remove(); el.say.remove(); crewEls.delete(id); }
 
+  approvals = s.approvals || { pending: [], past: [] };
   renderCrewList(s.crew || []);
+  renderApprovals();
   renderProjects(s.projects || []);
   renderKinds(s.newChatAgents || []);
 
   // 함장실 알림
   const callers = (s.crew || []).filter((c) => c.pose === 'blocked').map((c) => c.name);
   $('call').hidden = callers.length === 0;
-  $('call').textContent = callers.length ? `함장 호출: ${callers.join(', ')}` : '';
+  $('call').textContent = callers.length ? `함장\u00a0호출: ${callers.map((n) => n.replace(/ /g, '\u00a0')).join(', ')}` : '';
 
   // 화물칸
   const cargo = s.cargo || { total: 0, boxes: [] };
@@ -359,6 +451,287 @@ function render(s) {
   $('waiting').textContent = `못 태운 칸: ${waiting.join(', ')}`;
 }
 
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function setHead(text) {
+  delete $('chat-head').dataset.key;
+  if ($('chat-head').childElementCount !== 1 || $('chat-head').textContent !== text) $('chat-head').replaceChildren(mk('span', '', text));
+}
+
+// ---------- 모델 이름표와 남은 사용량 ----------
+const AI_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'opencode', agy: 'Antigravity', gemini: 'Gemini' };
+function modelTag(c) {
+  const tag = mk('span', 'model', c.model || AI_NAME[c.agent] || c.agent);
+  tag.title = c.model ? `지금 쓰는 모델: ${AI_NAME[c.agent] || c.agent} ${c.model}` : '아직 답이 없거나, 모델 이름을 알 수 없는 AI입니다';
+  return tag;
+}
+function resetText(w) {
+  if (!w.resetAt) return w.resetText ? `${w.resetText}에 초기화` : '';
+  const d = new Date(w.resetAt);
+  const time = d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+  return (d.toDateString() === new Date().toDateString() ? time : `${d.getMonth() + 1}월 ${d.getDate()}일 ${time}`) + ' 초기화';
+}
+function quotaText(q) {
+  if (!q) return '';
+  if (q.state === 'unknown') return '남은 사용량: 확인 불가';
+  if (q.state === 'wait') return '남은 사용량: 확인하는 중';
+  if (q.state === 'ask') return "남은 사용량: '사용량'에서 한도 확인을 누르면 보입니다";
+  return '남은 사용량: ' + q.windows.map((w) => `${w.name} ${w.left}%${resetText(w) ? ` (${resetText(w)})` : ''}`).join(' · ');
+}
+// 남은 만큼 채운 작은 동그라미. 왼쪽이 5시간, 오른쪽이 주간이다.
+function gauges(c) {
+  const q = c.paneId ? c.quota : null;
+  if (!q || q.state === 'wait' || q.state === 'ask') return [];
+  if (q.state === 'unknown') return [mk('span', 'gauge-none', '사용량 확인 불가')];
+  const box = mk('span', 'gauges');
+  box.title = quotaText(q) + `\n${hhmm(q.at)}에 확인`;
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', quotaText(q));
+  for (const w of q.windows.slice(0, 2)) {
+    const ring = mk('span', 'ring' + (w.left <= 10 ? ' out' : w.left <= 30 ? ' low' : ''));
+    ring.style.setProperty('--left', w.left);
+    ring.append(mk('span', '', w.left));
+    box.append(ring);
+  }
+  return [box];
+}
+
+// ---------- 결재함: 밖으로 나가거나 되돌리기 어려운 작업을 모아 두고 답한다 ----------
+const APPROVE = '@approve';
+let approvals = { pending: [], past: [] };
+const again = new Set(); // 강제로 올리기: 한 번 눌러 다시 묻는 중인 결재
+const answering = new Set();
+async function answerAsk(a, allow) {
+  if (allow && a.force && !again.has(a.id)) { again.add(a.id); return renderApprovals(true); }
+  answering.add(a.id);
+  renderApprovals(true);
+  showError('');
+  try {
+    const r = await fetch('/api/approvals/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: a.id, allow, again: again.has(a.id) }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || '답하지 못했습니다.');
+  } catch (e) {
+    showError('결재에 답하지 못했습니다: ' + e.message);
+  }
+  again.delete(a.id);
+  answering.delete(a.id);
+  renderApprovals(true);
+}
+function askCard(a) {
+  const card = mk('div', 'card ask' + (a.force ? ' force' : ''));
+  const h = mk('h3', '', a.title);
+  h.append(mk('small', '', `${a.crewName || '승무원'} · ${hhmm(a.at)}`));
+  const dl = mk('dl');
+  const add = (k, v) => { if (v) dl.append(mk('dt', '', k), mk('dd', '', v)); };
+  add('대상', a.target);
+  add('이유', a.reason || 'AI가 이유를 적지 않았습니다');
+  add('왜 묻나요', a.why);
+  add('함께 하는 일', a.more.join(', '));
+  card.append(h, dl, mk('pre', '', a.command));
+  if (again.has(a.id)) card.append(mk('div', 'danger', '정말 덮어쓸까요? 저장소에 있던 기록이 사라질 수 있습니다.'));
+  const acts = mk('div', 'acts');
+  const no = mk('button', 'no', '거절');
+  const yes = mk('button', 'yes', again.has(a.id) ? '네, 덮어씁니다' : '이번만 허용');
+  no.type = yes.type = 'button';
+  no.dataset.act = a.id + 'n';
+  yes.dataset.act = a.id + 'y';
+  no.disabled = yes.disabled = answering.has(a.id);
+  no.addEventListener('click', () => answerAsk(a, false));
+  yes.addEventListener('click', () => answerAsk(a, true));
+  acts.append(no, yes);
+  card.append(acts);
+  return card;
+}
+let askKey = '';
+function renderApprovals(force) {
+  const { pending, past } = approvals;
+  $('approve-btn').hidden = !pending.length;
+  $('approve-btn').textContent = `결재 대기 ${pending.length}`;
+  document.title = (pending.length ? `(${pending.length}) ` : '') + '점눈 우주선';
+  const key = JSON.stringify([selected, approvals]);
+  if (!force && key === askKey) return;
+  askKey = key;
+  // 다시 그려도 키보드로 고른 단추를 지킨다.
+  const focused = document.activeElement && document.activeElement.dataset.act;
+  const mine = pending.filter((a) => a.crewId && a.crewId === selected);
+  $('approve-here').hidden = !mine.length;
+  $('approve-here').replaceChildren(...mine.map(askCard));
+  if (selected === APPROVE) {
+    const log = $('chat-log');
+    const top = log.scrollTop;
+    log.replaceChildren(...(pending.length ? pending.map(askCard) : [note('기다리는 결재가 없습니다.')]));
+    if (past.length) {
+      const card = mk('div', 'card');
+      card.append(mk('h3', '', '최근에 답한 것'));
+      for (const a of past) {
+        const row = mk('div', 'row');
+        const left = mk('span', '', a.title);
+        left.append(mk('small', '', `${a.crewName || '승무원'} · ${a.target}`));
+        row.append(left, mk('b', '', { allowed: '허용', denied: '거절', gone: '취소됨' }[a.state]));
+        card.append(row);
+      }
+      log.append(card);
+    }
+    log.scrollTop = top;
+    log.dataset.crew = APPROVE;
+  }
+  if (focused) { const b = document.querySelector(`[data-act="${focused}"]`); if (b) b.focus({ preventScroll: true }); }
+}
+function selectApprovals() {
+  openBoard(APPROVE, '결재함 · 밖으로 나가거나 되돌리기 어려운 일');
+  renderApprovals(true);
+}
+
+// ---------- 결과물: 방금 끝낸 일에서 새로 생기거나 바뀐 파일 ----------
+const KIND = { new: '새 파일', edit: '고침', gone: '지움' };
+const sizeText = (n) => (n < 1024 ? `${n}B` : n < 1048576 ? `${(n / 1024).toFixed(1)}KB` : `${(n / 1048576).toFixed(1)}MB`);
+function counts(add, del) {
+  const el = mk('span', 'nums');
+  el.append(mk('span', 'plus', `+${add}`), ' ', mk('span', 'minus', `-${del}`));
+  return el;
+}
+let resultKey = '';
+function renderResult(r) {
+  const box = $('result');
+  const key = r ? `${selected}|${r.id}` : '';
+  if (key === resultKey) return;
+  const open = box.open && !!r && resultKey.split('|')[0] === selected; // 같은 승무원이면 펼친 채로 둔다
+  resultKey = key;
+  box.hidden = !r;
+  box.open = open;
+  if (!r) return box.replaceChildren();
+  const sum = (k) => r.files.reduce((n, f) => n + (f[k] || 0), 0);
+  const head = mk('summary', '', `결과물 ${r.files.length + r.more}개 `);
+  head.append(counts(sum('add'), sum('del')), mk('small', '', ` · ${hhmm(r.at)}에 끝난 일`));
+  const list = mk('div', 'files');
+  if (r.shared) list.append(mk('small', 'hint', '같은 폴더에서 다른 승무원도 일하고 있어서, 그 승무원이 바꾼 파일이 섞였을 수 있습니다.'));
+  if (r.late) list.append(mk('small', 'hint', '일하는 도중부터 지켜봐서, 그 전에 바뀐 파일은 빠졌을 수 있습니다.'));
+  r.files.forEach((f, i) => {
+    const can = !f.secret && (f.view !== 'none' || f.add != null);
+    const row = mk(can ? 'button' : 'div', 'file');
+    if (can) { row.type = 'button'; row.addEventListener('click', () => openFile(r.id, i, f)); }
+    const name = mk('span', 'path', (f.secret ? '🔒 ' : '') + f.path);
+    if (f.secret) name.append(mk('small', '', ' · 비밀번호나 열쇠가 들었을 수 있어 열지 않습니다'));
+    row.append(mk('span', 'kind ' + f.kind, KIND[f.kind]), name);
+    if (f.add != null) row.append(counts(f.add, f.del));
+    if (f.kind !== 'gone') row.append(mk('small', 'nums', sizeText(f.size)));
+    list.append(row);
+  });
+  if (r.more) list.append(mk('small', 'hint', `그 밖에 ${r.more}개가 더 있습니다.`));
+  box.replaceChildren(head, list);
+}
+
+// 마크다운을 화면에 그린다. 글자로만 넣으므로 파일 안의 태그나 스크립트는 실행되지 않는다.
+function inline(el, text) {
+  for (const p of text.split(/(`[^`]+`|\*\*[^*]+\*\*|!?\[[^\]]*\]\([^)]*\))/)) {
+    let m;
+    if (/^`.+`$/.test(p)) el.append(mk('code', '', p.slice(1, -1)));
+    else if (/^\*\*.+\*\*$/.test(p)) el.append(mk('b', '', p.slice(2, -2)));
+    else if ((m = p.match(/^(!?)\[([^\]]*)\]\(([^)]*)\)$/))) {
+      if (!m[1] && /^https?:\/\//i.test(m[3])) { const a = mk('a', '', m[2] || m[3]); a.href = m[3]; a.target = '_blank'; a.rel = 'noopener noreferrer'; el.append(a); }
+      else el.append(m[1] ? `[그림: ${m[2] || m[3]}]` : m[2]);
+    } else el.append(p);
+  }
+  return el;
+}
+function markdown(text) {
+  const out = mk('div', 'md');
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((x) => x.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let m;
+    if (/^\s*(```|~~~)/.test(l)) {
+      const code = [];
+      while (++i < lines.length && !/^\s*(```|~~~)/.test(lines[i])) code.push(lines[i]);
+      out.append(mk('pre', '', code.join('\n')));
+    } else if ((m = l.match(/^(#{1,6})\s+(.*)/))) out.append(inline(mk('h' + m[1].length), m[2]));
+    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) out.append(mk('hr'));
+    else if (/^\s*>/.test(l)) {
+      const q = mk('blockquote');
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) q.append(inline(mk('div'), lines[i].replace(/^\s*>\s?/, '')));
+      i--;
+      out.append(q);
+    } else if (/\|/.test(l) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
+      const t = mk('table');
+      const row = (line, tag) => { const tr = mk('tr'); cells(line).forEach((x) => tr.append(inline(mk(tag), x))); t.append(tr); };
+      row(l, 'th');
+      for (i += 2; i < lines.length && /\|/.test(lines[i]); i++) row(lines[i], 'td');
+      i--;
+      out.append(t);
+    } else if ((m = l.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/))) {
+      const list = mk(/\d/.test(m[2]) ? 'ol' : 'ul');
+      if (/\d/.test(m[2])) list.start = parseInt(m[2], 10);
+      for (; i < lines.length && (m = lines[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)/)); i++) { const li = inline(mk('li'), m[3]); li.style.marginLeft = m[1].length * 8 + 'px'; list.append(li); }
+      i--;
+      out.append(list);
+    } else if (l.trim()) {
+      const p = mk('p');
+      for (; i < lines.length && lines[i].trim() && !/^\s*(#{1,6}\s|>|```|~~~|[-*+]\s|\d+[.)]\s)/.test(lines[i]) || p.childNodes.length === 0; i++) { if (p.childNodes.length) p.append(mk('br')); inline(p, lines[i]); }
+      i--;
+      out.append(p);
+    }
+  }
+  return out;
+}
+let viewing = null; // { url, file }
+function showView(mode) {
+  const { id, i, file } = viewing;
+  $('v-look').setAttribute('aria-pressed', String(mode === 'look'));
+  $('v-diff').setAttribute('aria-pressed', String(mode === 'diff'));
+  const body = $('v-body');
+  body.scrollTop = 0;
+  if (mode === 'diff') {
+    body.replaceChildren(...file.diff.map((d) => {
+      if (d.t === '@') { const g = mk('div', 'dl gap'); g.append(mk('i', '', '⋯'), mk('i'), mk('span', '', '바뀌지 않은 줄')); return g; }
+      const row = mk('div', 'dl' + (d.t === '+' ? ' add' : d.t === '-' ? ' del' : ''));
+      row.append(mk('i', '', d.n), mk('i', '', d.t.trim()), mk('span', '', d.s));
+      return row;
+    }));
+  } else if (file.view === 'image') {
+    const img = mk('img');
+    img.alt = file.path;
+    img.onerror = () => body.replaceChildren(note('그림을 열지 못했습니다. 그 사이 옮겨졌거나 지워졌을 수 있습니다.'));
+    img.src = `/api/result/image?id=${id}&i=${i}`;
+    body.replaceChildren(img);
+  } else if (file.view === 'html') {
+    // 스크립트와 바깥 자료를 막은 틀 안에서만 보여 준다.
+    const frame = mk('iframe');
+    frame.title = file.path;
+    frame.setAttribute('sandbox', '');
+    frame.srcdoc = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">' + file.text;
+    body.replaceChildren(frame);
+  } else if (file.view === 'md') body.replaceChildren(markdown(file.text));
+  else body.replaceChildren(mk('pre', '', file.text));
+}
+async function openFile(id, i, f) {
+  showError('');
+  try {
+    const r = await fetch(`/api/result/file?id=${id}&i=${i}`);
+    const file = await r.json();
+    if (!r.ok) throw new Error(file.error || '열지 못했습니다.');
+    viewing = { id, i, file };
+    $('v-name').textContent = `${f.path} · ${KIND[f.kind]}`;
+    $('v-look').hidden = file.view === 'none';
+    $('v-diff').hidden = !file.diff.length;
+    showView(file.view === 'none' || (file.view === 'text' && f.kind === 'edit' && file.diff.length) ? 'diff' : 'look');
+    if (!$('viewer').open) $('viewer').showModal();
+  } catch (e) {
+    showError(`${f.path}을(를) 열지 못했습니다: ${e.message}`);
+  }
+}
+$('v-look').addEventListener('click', () => showView('look'));
+$('v-diff').addEventListener('click', () => showView('diff'));
+$('v-close').addEventListener('click', () => $('viewer').close());
+$('viewer').addEventListener('click', (e) => { if (e.target === $('viewer')) $('viewer').close(); });
+$('viewer').addEventListener('close', () => { if ($('viewer').open) return; $('v-body').replaceChildren(); viewing = null; });
+
+// ---------- 쓰다 만 글: 승무원마다(단체방 포함) 이 브라우저에 저장하고, 보내면 비운다 ----------
+const draftOf = (id) => { try { return localStorage.getItem('draft:' + id) || ''; } catch (e) { return ''; } };
+function saveDraft(id, text) {
+  if (!id || id === USAGE || id === APPROVE) return;
+  try { if (text) localStorage.setItem('draft:' + id, text); else localStorage.removeItem('draft:' + id); } catch (e) {}
+}
+
 // ---------- 채팅 ----------
 let selected = null; // 고른 승무원 id
 let crewNow = [];
@@ -384,7 +757,7 @@ function renderCrewList(crew) {
   crewNow = crew;
   const list = $('crew-list');
   // 보이는 것이 그대로면 다시 그리지 않는다. 다시 그릴 때는 키보드로 고른 자리를 지킨다.
-  const key = JSON.stringify([selected, crew.map((c) => [c.id, c.name, c.sprite, c.agentLabel, c.paneId, c.external, c.pose, c.statusKo])]);
+  const key = JSON.stringify([selected, crew.map((c) => [c.id, c.name, c.sprite, c.agentLabel, c.paneId, c.external, c.pose, c.statusKo, c.model, c.quota])]);
   if (key === listKey) return updateChatHead();
   listKey = key;
   const focusAt = [...list.querySelectorAll('button')].indexOf(document.activeElement);
@@ -404,11 +777,17 @@ function renderCrewList(crew) {
     name.textContent = c.name;
     const sub = document.createElement('small');
     sub.textContent = c.external ? `${c.agentLabel} · 바깥에서 소식을 보냄` : c.paneId ? `${c.agentLabel} · ${c.paneId}` : `${c.agentLabel} · 연결된 칸 없음`;
-    who.append(name, sub);
+    const top = mk('span', 'top');
+    top.append(name);
+    if (c.paneId && c.agent) top.append(modelTag(c));
+    const low = mk('span', 'top');
+    low.append(sub, ...gauges(c));
+    who.append(top, low);
     const dot = document.createElement('span');
     dot.className = 'dot ' + (c.paneId || c.external ? c.pose : '');
     dot.textContent = c.paneId || c.external ? c.statusKo : '대기 중';
-    btn.append(img, who, dot);
+    top.append(dot);
+    btn.append(img, who);
     btn.addEventListener('click', () => selectCrew(c.id));
     const ren = document.createElement('button');
     ren.type = 'button';
@@ -483,12 +862,12 @@ function updateRoomForm() {
     }));
     if (focused) { const b = [...$('room-to').children].find((x) => x.dataset.to === focused); if (b) b.focus(); }
   }
-  $('chat-head').textContent = '단체방 · 여기에 쓰면 고른 승무원 모두에게 갑니다';
+  setHead('단체방 · 여기에 쓰면 고른 승무원 모두에게 갑니다');
   $('msg').disabled = $('mic').disabled = !all.length;
   if (!all.length) stopMic(false);
   $('send').disabled = !n || roomSending;
   $('send').textContent = n ? `${n}명에게 보내기` : '보내기';
-  $('msg').placeholder = n ? '모두에게 보낼 말' : '지금 받을 승무원이 없습니다';
+  $('msg').placeholder = n ? '모두에게 보낼 말' : '받을 승무원이 없습니다';
 }
 let roomSending = false;
 async function sendRoom(text) {
@@ -497,6 +876,7 @@ async function sendRoom(text) {
   roomSending = true;
   $('send').disabled = true;
   $('msg').value = '';
+  saveDraft(ROOM, '');
   showError('');
   try {
     const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ crew: to, text }) });
@@ -509,6 +889,7 @@ async function sendRoom(text) {
   } catch (err) {
     const back = selected === ROOM && !$('msg').value;
     if (back) $('msg').value = text;
+    if (!draftOf(ROOM)) saveDraft(ROOM, text);
     showError(`단체방에서 보내지 못했습니다: ${err.message}` + (back ? '' : `\n못 보낸 글: ${text}`));
   } finally {
     roomSending = false;
@@ -586,6 +967,8 @@ async function loadRoom() {
 function selectRoom() {
   if (narrow()) setList(false, false);
   selected = ROOM;
+  $('msg').value = draftOf(ROOM);
+  renderResult(null);
   roomAfter = 0;
   lastText = null;
   pending = [];
@@ -594,6 +977,7 @@ function selectRoom() {
   renderCrewList(crewNow);
   stopMic(false);
   updateChatHead();
+  renderApprovals();
   $('chat-log').replaceChildren(note('불러오는 중…'));
   loadRoom();
 }
@@ -601,7 +985,6 @@ function selectRoom() {
 // ---------- 사용량: 오늘 쓴 토큰(기록 파일 읽기)과 한도(버튼을 누르면 칸에 물어본다) ----------
 const USAGE = '@usage';
 let usageKey = '';
-const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 async function askLimit(crewId, btn) {
   btn.disabled = true;
   btn.textContent = '물어보는 중…';
@@ -628,7 +1011,7 @@ async function loadUsage() {
     return;
   }
   if (selected !== USAGE) return;
-  const key = JSON.stringify(data);
+  const key = JSON.stringify([data, crewNow.map((c) => c.quota)]);
   if (key === usageKey) return;
   usageKey = key;
   const tok = mk('div', 'card');
@@ -668,25 +1051,34 @@ async function loadUsage() {
     }
     if (c.last && !c.last.items.length) lim.append(mk('small', '', '한도 화면에서 숫자를 읽지 못했습니다.'));
   }
-  lim.append(mk('small', '', "'한도 확인'을 누르면 그 승무원의 칸에 /usage 명령을 보내 화면을 읽고 창을 닫습니다. 지금은 Claude Code만 됩니다."));
+  lim.append(mk('small', '', "'한도 확인'을 누르면 그 승무원의 칸에 /usage 명령을 보내 화면을 읽고 창을 닫습니다. 지금은 Claude Code만 됩니다. Codex와 Antigravity는 5분마다 저절로 확인합니다."));
+  const auto = crewNow.filter((c) => c.paneId && c.agent !== 'claude' && c.quota);
+  for (const c of auto) lim.append(mk('small', '', `${c.name} · ${quotaText(c.quota)}`));
   $('chat-log').replaceChildren(tok, lim);
   $('chat-log').dataset.crew = USAGE;
 }
-function selectUsage() {
+// 말을 걸 상대가 없는 화면(사용량, 결재함)을 연다.
+function openBoard(id, title) {
   if (narrow()) setList(false, false);
-  selected = USAGE;
-  usageKey = '';
+  stopMic(false);
+  selected = id;
+  $('msg').value = '';
+  renderResult(null);
   lastText = null;
   pending = [];
   showError('');
   document.querySelectorAll('.room').forEach((r) => r.classList.remove('selected'));
   renderCrewList(crewNow);
-  $('chat-head').textContent = '사용량';
+  setHead(title);
   $('msg').disabled = true;
   $('send').disabled = true;
   $('mic').disabled = true;
-  stopMic(false);
-  $('msg').placeholder = '말을 걸려면 승무원을 골라 주세요';
+  $('msg').placeholder = '승무원을 골라 주세요';
+  renderApprovals();
+}
+function selectUsage() {
+  usageKey = '';
+  openBoard(USAGE, '사용량');
   $('chat-log').replaceChildren(note('불러오는 중…'));
   loadUsage();
 }
@@ -699,13 +1091,22 @@ function updateChatHead() {
   $('send').textContent = '보내기';
   const c = crewNow.find((x) => x.id === selected);
   if (!c) return;
-  $('chat-head').textContent = c.external ? `${c.name} · ${c.agentLabel} · ${c.statusKo}` : c.paneId ? `${c.name} · ${c.agentLabel} ${c.paneId} · ${c.statusKo}` : `${c.name} · ${c.agentLabel} · 대기 중`;
+  const headKey = JSON.stringify([c.name, c.agentLabel, c.paneId, c.statusKo, c.model, c.quota, Math.floor(Date.now() / 60000)]);
+  if ($('chat-head').dataset.key !== headKey) {
+    setHead(c.external ? `${c.name} · ${c.agentLabel} · ${c.statusKo}` : c.paneId ? `${c.name} · ${c.agentLabel} ${c.paneId} · ${c.statusKo}` : `${c.name} · ${c.agentLabel} · 대기 중`);
+    $('chat-head').dataset.key = headKey;
+    if (c.paneId && c.agent) {
+      $('chat-head').append(modelTag(c));
+      const left = quotaText(c.quota);
+      if (left) $('chat-head').append(mk('span', 'left', left));
+    }
+  }
   const can = !!c.paneId;
   $('msg').disabled = !can;
   $('send').disabled = !can;
   $('mic').disabled = !can;
   if (!can) stopMic(false);
-  $('msg').placeholder = can ? `${c.name}에게 보낼 말 (Enter로 보내기, Shift+Enter로 줄 바꿈)` : c.external ? '바깥에서 소식만 보내는 승무원이라 여기서는 말을 걸 수 없습니다' : '연결된 칸이 없어 보낼 수 없습니다';
+  $('msg').placeholder = can ? `${c.name}에게 보낼 말` : c.external ? '소식만 보내는 승무원입니다' : '연결된 칸이 없습니다';
 }
 
 // 승무원 목록 접기/펴기. 폰에서는 처음에 접어 두고, 승무원을 고르면 다시 접는다.
@@ -724,11 +1125,15 @@ function setList(open, remember) {
 $('list-toggle').addEventListener('click', () => setList($('crew-list').hidden, !narrow()));
 $('room-btn').addEventListener('click', () => selectRoom());
 $('usage-btn').addEventListener('click', () => selectUsage());
+$('approve-btn').addEventListener('click', () => selectApprovals());
 
 function selectCrew(id) {
   if (narrow()) setList(false, false);
   stopMic(false);
   selected = id;
+  $('msg').value = draftOf(id);
+  renderResult(null);
+  renderApprovals();
   said = [];
   lastText = null;
   pending = [];
@@ -763,6 +1168,7 @@ async function loadChat() {
   if (!id) return;
   if (id === ROOM) return loadRoom();
   if (id === USAGE) return loadUsage();
+  if (id === APPROVE) return;
   let data;
   try {
     const r = await fetch('/api/chat?crew=' + encodeURIComponent(id));
@@ -774,6 +1180,7 @@ async function loadChat() {
     return;
   }
   if (id !== selected) return;
+  renderResult(data.result || null);
   said = data.bubbles || [];
   // 보낸 글이 칸 출력에 새로 나타나면 흐린 말풍선을 지운다. 같은 말을 또 보냈을 수 있어 개수로 본다.
   pending = pending.filter((p) => timesSaid(p.text) <= p.had && Date.now() - p.at < 90000);
@@ -838,6 +1245,7 @@ $('chat-form').addEventListener('submit', async (e) => {
   stopMic(false);
   $('send').disabled = true;
   $('msg').value = '';
+  saveDraft(to, '');
   showError('');
   const had = timesSaid(text) + pending.filter((p) => squash(p.text) === squash(text)).length;
   try {
@@ -854,6 +1262,7 @@ $('chat-form').addEventListener('submit', async (e) => {
     // 못 보낸 글은 돌려준다. 그 사이 다른 승무원을 골랐거나 새 글을 쓰고 있으면 덮어쓰지 않고 알림에 보여 준다.
     const back = selected === to && !$('msg').value;
     if (back) $('msg').value = text;
+    if (!draftOf(to)) saveDraft(to, text);
     const who = crewNow.find((x) => x.id === to);
     showError((selected === to ? '' : `${who ? who.name : to}에게 `) + '보내지 못했습니다: ' + err.message + (back ? '' : `\n못 보낸 글: ${text}`));
   } finally {
@@ -914,6 +1323,7 @@ $('mic').addEventListener('click', () => {
     const heard = [...e.results].map((x) => x[0].transcript.trim()).filter(Boolean).join(' ');
     $('msg').value = [before, heard].filter(Boolean).join(' ');
     $('msg').scrollTop = $('msg').scrollHeight;
+    saveDraft(selected, $('msg').value);
   };
   rec.onerror = (e) => { if (e.error !== 'aborted') problem = MIC_ERROR[e.error] || `음성 인식이 멈췄습니다 (${e.error}).`; };
   rec.onend = () => {
@@ -933,7 +1343,7 @@ $('mic').addEventListener('click', () => {
   micNote('듣는 중입니다. 다 말했으면 마이크를 한 번 더 누르세요. (말소리는 브라우저 회사의 음성 인식으로 보내집니다. 크롬은 구글입니다.)');
 });
 // 듣는 중에 직접 고쳐 쓰기 시작하면 받아 적기를 멈춘다.
-$('msg').addEventListener('input', () => stopMic(false));
+$('msg').addEventListener('input', () => { stopMic(false); saveDraft(selected, $('msg').value); });
 
 // 새 대화: herdr에 새 칸을 열고 설정에서 고른 AI(newChatAgent)를 실행해, '새 대화'를 맡은 승무원(설정의 newChat)에게 붙인다.
 $('new-chat').addEventListener('click', async () => {

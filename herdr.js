@@ -105,6 +105,7 @@ function normalize(snapshot) {
       cwd: p.cwd || null,
       title: p.terminal_title_stripped || p.title || null,
       focused: !!p.focused,
+      sessionId: ((p.agent_session || (a && a.agent_session) || {}).value) || null, // 대화 id (모델 이름을 찾을 때 쓴다)
     };
   });
 
@@ -198,7 +199,7 @@ async function waitUntilReady(socket, paneId, kind, timeoutMs = 30000) {
   }
   return `${kind}가 아직 준비되지 않았습니다. ${where} 확인해 주세요.`;
 }
-async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' }) {
+async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude', args = [] }) {
   const socket = await runningSocket(sessionName);
   const snap = (await request(socket, 'session.snapshot')).snapshot;
   const home = snap.workspaces.find((w) => w.label === SHIP_WORKSPACE);
@@ -207,7 +208,7 @@ async function openAgentPane(sessionName, { cwd, label, name, kind = 'claude' })
     : await request(socket, 'workspace.create', { label: SHIP_WORKSPACE, cwd, focus: false });
   const paneId = created.root_pane.pane_id;
   try {
-    await request(socket, 'agent.start', { name, kind, pane_id: paneId, timeout_ms: 30000 }, 40000);
+    await request(socket, 'agent.start', { name, kind, pane_id: paneId, timeout_ms: 30000, ...(args.length ? { args } : {}) }, 40000);
     const problem = await waitUntilReady(socket, paneId, kind);
     return problem ? { paneId, ready: false, problem } : { paneId, ready: true };
   } catch (e) {

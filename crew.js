@@ -65,13 +65,16 @@ let boxSeq = 0;
 
 // '새 대화' 버튼으로 연 칸 id 목록. herdr가 아니라 이 폴더의 파일에만 적는다.
 const NEWCHAT_PATH = path.join(__dirname, 'newchat-panes.json');
+// 시연 모드의 가짜 칸 때문에 진짜 목록이 지워지지 않게, 시연에서는 이 파일을 읽지도 쓰지도 않는다.
+const DEMO = process.argv.includes('--demo');
 let newChatPanes = new Set();
-try {
+if (!DEMO) try {
   newChatPanes = new Set(JSON.parse(fs.readFileSync(NEWCHAT_PATH, 'utf8')));
 } catch {
   // 파일이 없으면 빈 목록으로 시작한다.
 }
 function saveNewChatPanes() {
+  if (DEMO) return;
   fs.writeFileSync(NEWCHAT_PATH, JSON.stringify([...newChatPanes]));
 }
 

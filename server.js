@@ -1,7 +1,8 @@
 // 점눈 우주선 연결 서버
 // herdr 상태를 주기적으로 읽고, 바뀔 때마다 웹소켓으로 내보낸다.
 // herdr에 쓰는 일은 채팅 입력창(/api/send, 단체방 포함), '새 대화' 버튼(/api/new-chat), '한도 확인' 버튼(/api/limits) 셋뿐이고,
-// 나머지(단체방 모아 보기, 오늘 쓴 토큰 포함)는 모두 읽기다.
+// 나머지(단체방 모아 보기, 오늘 쓴 토큰, 결과물, 모델 이름 포함)는 모두 읽기다.
+// 결재함(/api/approvals)은 herdr가 아니라, 물어보고 기다리는 guard.js에게 답을 돌려준다.
 //
 //   node server.js          실제 herdr 읽기
 //   node server.js --demo   herdr 없이 가짜 상태로 화면만 확인
@@ -15,12 +16,18 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const DEMO = process.argv.includes('--demo');
 const { readState, readPane, sendPrompt, sendKeys, openAgentPane } = DEMO ? require('./demo') : require('./herdr');
+const { demoTick } = DEMO ? require('./demo') : {};
 const { SETUP_SCREEN, STATUS_KO } = require('./herdr');
 const crew = require('./crew');
 const room = require('./room');
 const { toBubbles } = require('./bubbles');
 const usage = require('./usage');
 const dalcong = require('./dalcong');
+const approvals = require('./approvals');
+const results = require('./results');
+const quota = require('./quota');
+const models = require('./models');
+const guard = require('./guard');
 
 const PORT = Number(process.env.PORT || 4317);
 const TAILSCALE = process.argv.includes('--tailscale');
@@ -101,21 +108,21 @@ function json(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
-function readBody(req) {
+function readBody(req, max = 64 * 1024) {
   return new Promise((resolve, reject) => {
     let data = '';
     req.setEncoding('utf8'); // 한글이 나뉘어 도착해도 깨지지 않게
     req.on('data', (c) => {
       data += c;
-      if (data.length > 64 * 1024) reject(new Error('요청이 너무 큽니다.'));
+      if (data.length > max) reject(new Error('요청이 너무 큽니다.'));
     });
     req.on('end', () => resolve(data));
     req.on('error', reject);
   });
 }
 
-async function readObject(req) {
-  const body = JSON.parse(await readBody(req));
+async function readObject(req, max) {
+  const body = JSON.parse(await readBody(req, max));
   if (!body || typeof body !== 'object') throw new Error('형식이 맞지 않습니다.');
   return body;
 }
@@ -130,8 +137,62 @@ function explain(e) {
 
 const readStyled = (paneId) => readPane(SESSION, paneId, 200, 'recent_unwrapped', 'ansi');
 
+// 물어보는 쪽(guard.js)은 이 PC 안에서만 온다.
+const fromThisPc = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+
+// 결재함: guard.js가 올리고(POST /api/approvals) 답을 기다리며(GET …/wait), 함장이 화면에서 답한다(POST …/decide).
+async function handleApprovals(req, res, url, query) {
+  if (url === '/api/approvals/wait' && req.method === 'GET') {
+    if (!fromThisPc(req)) return json(res, 403, { error: '허용되지 않은 접속입니다.' });
+    const state = approvals.check(query.get('id'));
+    return state ? json(res, 200, { state }) : json(res, 404, { error: '없는 결재입니다.' });
+  }
+  if (req.method !== 'POST' || !['/api/approvals', '/api/approvals/decide'].includes(url)) return json(res, 404, { error: '없는 주소입니다.' });
+  if (!/^application\/json/.test(req.headers['content-type'] || '')) return json(res, 415, { error: '형식이 맞지 않습니다.' });
+  let body;
+  try {
+    body = await readObject(req, 1024 * 1024);
+  } catch {
+    return json(res, 400, { error: '요청을 읽지 못했습니다.' });
+  }
+  if (url === '/api/approvals') {
+    if (!fromThisPc(req)) return json(res, 403, { error: '허용되지 않은 접속입니다.' });
+    const item = await approvals.add({ key: String(body.key || ''), tool: String(body.tool || ''), input: body.input || {}, cwd: String(body.cwd || ''), paneId: String(body.paneId || ''), reason: String(body.reason || '') });
+    if (!item) return json(res, 400, { error: '물어볼 작업이 아닙니다.' });
+    const who = current && current.crew.find((c) => c.paneId && c.paneId === item.paneId);
+    if (who) Object.assign(item, { crewId: who.id, crewName: who.name });
+    console.log(new Date().toLocaleTimeString('ko-KR'), `결재 올라옴 → ${item.crewName || item.paneId}: ${item.title}`);
+    publish();
+    return json(res, 200, { id: item.id });
+  }
+  const item = approvals.get(String(body.id || ''));
+  if (!item || item.state !== 'pending' || typeof body.allow !== 'boolean') return json(res, 409, { error: '이미 끝났거나 없는 결재입니다.' });
+  if (body.allow && item.force && body.again !== true) return json(res, 409, { error: '강제로 올리는 작업은 한 번 더 확인해야 합니다.' });
+  approvals.decide(item.id, body.allow);
+  console.log(new Date().toLocaleTimeString('ko-KR'), `결재 ${body.allow ? '허용' : '거절'} → ${item.crewName || item.paneId}: ${item.title}`);
+  publish();
+  return json(res, 200, { ok: true });
+}
+
+// 결과물 미리 보기: 결과 번호와 파일 순서로만 달라고 할 수 있다.
+async function handleResult(req, res, url, query) {
+  const id = query.get('id');
+  const i = Number(query.get('i'));
+  if (url === '/api/result/file') {
+    const file = results.preview(id, i);
+    return file ? json(res, 200, file) : json(res, 404, { error: '미리 볼 수 없는 파일입니다. 승무원이 새 일을 마쳤다면 목록이 바뀌었을 수 있습니다.' });
+  }
+  const pic = url === '/api/result/image' && (await results.image(id, i).catch(() => null));
+  if (!pic) return json(res, 404, { error: '미리 볼 수 없는 그림입니다.' });
+  // svg 안의 스크립트가 돌지 못하게 한다.
+  res.writeHead(200, { 'Content-Type': pic.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'" });
+  res.end(pic.body);
+}
+
 // 채팅: 승무원에게 연결된 칸의 최근 출력 읽기 / 글 보내기
 async function handleApi(req, res, url, query) {
+  if (url.startsWith('/api/approvals')) return handleApprovals(req, res, url, query);
+  if (url.startsWith('/api/result/') && req.method === 'GET') return handleResult(req, res, url, query);
   if (url === '/api/chat' && req.method === 'GET') {
     const paneId = crew.paneOf(query.get('crew'));
     const news = paneId ? null : crew.externalHistory(query.get('crew'));
@@ -140,7 +201,7 @@ async function handleApi(req, res, url, query) {
     if (asking) return json(res, 503, { error: '한도를 확인하는 중입니다.' });
     try {
       const who = current && current.crew.find((c) => c.paneId === paneId);
-      return json(res, 200, { paneId, bubbles: toBubbles(await readStyled(paneId), who && who.agent) });
+      return json(res, 200, { paneId, bubbles: toBubbles(await readStyled(paneId), who && who.agent), result: results.summary(paneId) });
     } catch (e) {
       return json(res, 502, { error: explain(e) });
     }
@@ -201,7 +262,9 @@ async function handleApi(req, res, url, query) {
     opening = true;
     try {
       const name = `ship-${Date.now().toString(36)}`; // herdr 안에서 겹치지 않는 에이전트 이름
-      const opened = await openAgentPane(SESSION, { cwd, label: member.name, name, kind });
+      // Claude Code에는 '한 번 멈춤'(guard.js)을 그 대화에만 붙여 켠다. 사용자의 AI 설정 파일은 건드리지 않는다.
+      const args = kind === 'claude' && guardFile ? ['--settings', guardFile] : [];
+      const opened = await openAgentPane(SESSION, { cwd, label: member.name, name, kind, args });
       crew.reserve(opened.paneId, member.id);
       console.log(new Date().toLocaleTimeString('ko-KR'), `새 대화 → ${member.id} (${opened.paneId}) ${kind} ${cwd}${opened.ready ? '' : ' / ' + opened.problem}`);
       return json(res, 200, { ok: true, crew: member.id, crewName: member.name, ...opened });
@@ -254,6 +317,7 @@ async function handleApi(req, res, url, query) {
     try {
       const result = await askLimits(c, how);
       limits.set(c.agent, result);
+      publish();
       console.log(new Date().toLocaleTimeString('ko-KR'), `한도 확인 → ${c.id} (${c.paneId}): ${result.items.map((i) => `${i.label} ${i.percent}%`).join(', ') || '읽지 못함'}`);
       return json(res, 200, result);
     } catch (e) {
@@ -343,6 +407,7 @@ async function collect() {
       live.add(c.paneId);
       try {
         const text = await readStyled(c.paneId);
+        models.look(c.paneId, c.agent, text);
         room.observe(c, c.paneId, text, ['idle', 'done', 'blocked'].includes(c.status));
       } catch {
         // 읽지 못한 칸은 다음 차례에 다시 읽는다.
@@ -370,7 +435,7 @@ function handle(req, res) {
     });
   if (req.method !== 'GET') return json(res, 405, { error: '허용되지 않은 요청입니다.' });
   if (PAGES[url]) return sendFile(res, path.join(__dirname, PAGES[url]));
-  if (url === '/state') return json(res, 200, current);
+  if (url === '/state') return json(res, 200, shown);
   // 그림은 images 폴더 안의 png만 내보낸다.
   if (/^\/images\/[\w\-/]+\.png$/.test(url)) return sendFile(res, path.join(__dirname, url));
   json(res, 404, { error: '없는 주소입니다.' });
@@ -382,6 +447,31 @@ function upgrade(req, socket, head) {
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 }
 
+// 터미널에서 읽은 상태에 이 서버가 아는 것(결재, 모델 이름, 사용량)을 붙인다.
+function dress(state) {
+  const box = approvals.list();
+  const crewNow = state.crew.map((c) => {
+    if (!c.paneId || !c.agent) return c;
+    const z = state.zones.find((x) => x.id === c.paneId) || {};
+    const model = z.model || models.modelOf(c.paneId, c.agent, z.sessionId);
+    const waits = box.pending.some((a) => a.paneId === c.paneId);
+    return { ...c, model, quota: z.quota || quota.gauge(c.agent, model, limits.get(c.agent)), ...(waits ? { pose: 'blocked', statusKo: '결재 기다림' } : {}) };
+  });
+  return { ...state, crew: crewNow, approvals: box };
+}
+// 상태가 달라졌으면 화면에 알린다.
+let shown = null;
+let shownKey = '';
+function publish(changes = []) {
+  if (!current) return;
+  const next = dress(current);
+  const key = JSON.stringify(next);
+  if (key === shownKey) return;
+  shown = next;
+  shownKey = key;
+  broadcast({ type: 'state', at: Date.now(), ...next, changes });
+}
+
 function send(ws, msg) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
@@ -391,7 +481,7 @@ function broadcast(msg) {
 
 wss.on('connection', (ws) => {
   ws.on('error', () => {}); // 잘못된 데이터가 오면 그 연결만 끊긴다
-  if (current) send(ws, { type: 'state', at: Date.now(), ...current, changes: [] });
+  if (shown) send(ws, { type: 'state', at: Date.now(), ...shown, changes: [] });
 });
 
 // 이전 상태와 비교해 무엇이 바뀌었는지 뽑는다.
@@ -447,6 +537,16 @@ async function markSetup(read) {
   }));
 }
 
+// '한 번 멈춤'을 새 대화에 붙일 설정 파일. 만들지 못하면 그 기능 없이 켠다.
+let guardFile = null;
+if (!DEMO) {
+  try {
+    guardFile = guard.sessionSettings(PORT);
+  } catch (e) {
+    console.error(`'한 번 멈춤'을 준비하지 못했습니다: ${e.message}`);
+  }
+}
+
 let polling = false;
 let misses = 0; // 터미널 상태를 잇달아 못 읽은 횟수
 async function poll() {
@@ -464,9 +564,17 @@ async function poll() {
       const changes = diff(current, next);
       current = next;
       currentKey = key;
-      broadcast({ type: 'state', at: Date.now(), ...next, changes });
+      publish(changes);
       for (const c of changes) console.log(new Date().toLocaleTimeString('ko-KR'), JSON.stringify(c));
     }
+    if (DEMO) demoTick(approvals, results, next.crew);
+    else {
+      results.observe(next.crew);
+      // 사용량은 화면을 보고 있는 사람이 있을 때만 묻는다.
+      if (wss.clients.size) quota.refresh(next.crew.filter((c) => c.paneId).map((c) => c.agent), publish);
+    }
+    approvals.sweep(DEMO);
+    publish();
   } catch (e) {
     console.error(`상태를 읽지 못했습니다: ${e.message}`);
   } finally {

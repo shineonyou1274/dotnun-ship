@@ -9,6 +9,9 @@
     "start:phone": "node server.js --tailscale",
     "demo": "node server.js --demo",
     "probe": "node herdr.js",
+    "guard:on": "node guard.js --on",
+    "guard:off": "node guard.js --off",
+    "guard:status": "node guard.js --status",
     "dalcong:token": "node dalcong.js --make-token"
   },
   "dependencies": {
